@@ -1,6 +1,9 @@
 import sqlite3
 from pathlib import Path
 
+# bump this when the tables change, old indexes get rebuilt on the next sync
+VERSION = 1
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS files (
     id INTEGER PRIMARY KEY,
@@ -10,7 +13,7 @@ CREATE TABLE IF NOT EXISTS files (
     hash TEXT NOT NULL
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks USING fts5(
-    text, file_id UNINDEXED, line UNINDEXED
+    text, file_id UNINDEXED, page UNINDEXED, line UNINDEXED
 );
 """
 
@@ -21,7 +24,10 @@ class Store:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
+        if self.db.execute("PRAGMA user_version").fetchone()[0] != VERSION:
+            self.db.executescript("DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS chunks;")
         self.db.executescript(SCHEMA)
+        self.db.execute(f"PRAGMA user_version = {VERSION}")
 
     def close(self):
         self.db.close()
@@ -44,8 +50,8 @@ class Store:
                 (path, mtime, size, digest),
             )
             self.db.executemany(
-                "INSERT INTO chunks (text, file_id, line) VALUES (?, ?, ?)",
-                [(text, cur.lastrowid, line) for line, text in chunks],
+                "INSERT INTO chunks (text, file_id, page, line) VALUES (?, ?, ?, ?)",
+                [(text, cur.lastrowid, page, line) for page, line, text in chunks],
             )
 
     def remove(self, path):
@@ -65,7 +71,7 @@ class Store:
             return []
         return self.db.execute(
             """
-            SELECT files.path, chunks.line,
+            SELECT files.path, chunks.page, chunks.line,
                    snippet(chunks, 0, '[', ']', '...', 16) AS preview
             FROM chunks JOIN files ON files.id = chunks.file_id
             WHERE chunks MATCH ? ORDER BY bm25(chunks) LIMIT ?

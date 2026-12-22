@@ -8,10 +8,10 @@ version = "0.1.0"
 description = "Search inside your files, not just their names"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["pypdfium2>=5"]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "pypdf[crypto]"]
 
 [project.scripts]
 seekframe = "seekframe.cli:main"

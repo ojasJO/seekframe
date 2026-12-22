@@ -32,7 +32,8 @@ def main():
         else:
             hits = store.search(args.query, args.n)
             for hit in hits:
-                print(f"{hit['path']}:{hit['line']}")
+                where = f" page {hit['page']}" if hit["page"] else f":{hit['line']}"
+                print(hit["path"] + where)
                 print("    " + " ".join(hit["preview"].split()))
             if not hits:
                 print("no matches")

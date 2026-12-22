@@ -3,9 +3,9 @@ import os
 from collections import Counter
 from pathlib import Path
 
-TEXT = {".txt", ".md", ".rst", ".py", ".js", ".ts", ".c", ".cpp", ".h", ".java", ".json", ".csv"}
+from .extract import SUPPORTED, Unreadable, extract
+
 SKIP = {".git", ".venv", "venv", "node_modules", "__pycache__"}
-CHUNK_LINES = 20
 
 
 def find_files(root):
@@ -13,16 +13,8 @@ def find_files(root):
         dirs[:] = [d for d in dirs if d not in SKIP]
         for name in names:
             path = Path(folder, name)
-            if path.suffix.lower() in TEXT:
+            if path.suffix.lower() in SUPPORTED:
                 yield path
-
-
-def split(text):
-    lines = text.splitlines()
-    for i in range(0, len(lines), CHUNK_LINES):
-        chunk = "\n".join(lines[i : i + CHUNK_LINES])
-        if chunk.strip():
-            yield i + 1, chunk
 
 
 def sync(store, root):
@@ -54,8 +46,18 @@ def sync(store, root):
             count["unchanged"] += 1
             continue
 
-        text = data.decode("utf-8", errors="replace")
-        store.save(key, stat.st_mtime_ns, stat.st_size, digest, split(text))
+        try:
+            chunks = extract(path.suffix.lower(), data)
+        except Unreadable:
+            # whatever we had for it is out of date now
+            store.remove(key)
+            count["unreadable"] += 1
+            continue
+
+        store.save(key, stat.st_mtime_ns, stat.st_size, digest, chunks)
+        if path.suffix.lower() == ".pdf" and not chunks:
+            # most likely a scan, needs ocr
+            count["without text"] += 1
         count["updated" if old else "added"] += 1
 
     for key in known:

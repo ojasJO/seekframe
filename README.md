@@ -2,11 +2,10 @@
 
 **Search inside your files, not just their names.**
 
-Point it at a folder, then search. Results give you the file and roughly where to look
-(the start of the matching 20 line block), so you
-don't have to open the whole thing and look again.
+Point it at a folder, then search. Results give you the file and roughly where to look:
+the page for a PDF, or the start of the matching 20 line block for a text file.
 
-Right now it handles text files. The plan is one search box over documents, PDFs,
+Right now it handles text files and PDFs. The plan is one search box over documents,
 images and videos, where a video result takes you to the right second.
 
 ## Run it
@@ -28,7 +27,8 @@ and drops the ones you deleted.
 - [x] incremental sync (new, edited, deleted)
 - [x] keyword search
 - [ ] exact line numbers, not just the block
-- [ ] PDFs, with page numbers
+- [x] PDFs, with page numbers
+- [ ] scanned PDFs (these have no text in them, so they need OCR)
 - [ ] typo tolerant search
 - [ ] images, searched by what's in them
 - [ ] videos, with timestamps
@@ -39,9 +39,10 @@ and drops the ones you deleted.
 ## Layout
 
 ```
-seekframe/store.py   sqlite tables and search
-seekframe/sync.py    works out what changed in a folder
-seekframe/cli.py     the commands
+seekframe/store.py    sqlite tables and search
+seekframe/extract.py  gets the text out of a file
+seekframe/sync.py     works out what changed in a folder
+seekframe/cli.py      the commands
 ```
 
 The index is a single SQLite file at `~/.seekframe/index.db`. Use `--db` to put it
