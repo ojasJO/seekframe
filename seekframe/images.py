@@ -5,6 +5,8 @@ from .extract import Unreadable
 
 IMAGES = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 BATCH = 32
+APART = 5  # seconds between two results from the same video
+MARGIN = 0.05  # how far below its best match a video's other results can be
 MODEL = ("laion/CLIP-ViT-B-32-laion2B-s34B-b79K", "open_clip_model.safetensors")
 
 
@@ -50,6 +52,11 @@ class Clip:
         except Exception as e:
             raise Unreadable(e) from e
 
+    def prepare_frame(self, frame):
+        from PIL import Image
+
+        return self.preprocess(Image.fromarray(frame))
+
     def embed_images(self, prepared):
         with self.torch.inference_mode():
             batch = self.torch.stack(prepared).to(self.device)
@@ -66,8 +73,11 @@ class Clip:
         return vectors.float().cpu().numpy()
 
 
-def search_images(store, clip, query, limit=10):
-    """Closest images first, as (path, score). There is always a closest one, even if it's bad."""
+def search_images(store, clip, query, limit=10, per_file=3):
+    """Closest files first. There is always a closest one, even if it's bad.
+
+    Each has a list of (score, second), best first. The second is None for images.
+    """
     import numpy as np
 
     rows = store.vectors()
@@ -75,5 +85,16 @@ def search_images(store, clip, query, limit=10):
         return []
     matrix = np.frombuffer(b"".join(r["vector"] for r in rows), dtype=np.float32)
     scores = matrix.reshape(len(rows), -1) @ clip.embed_text(query)
-    best = np.argsort(-scores)[:limit]
-    return [(rows[i]["path"], float(scores[i])) for i in best]
+
+    files = {}
+    for i in np.argsort(-scores):
+        path, second = rows[i]["path"], rows[i]["second"]
+        if path not in files and len(files) == limit:
+            continue
+        hits = files.setdefault(path, [])
+        if hits and scores[i] < hits[0][0] - MARGIN:
+            continue
+        # neighbouring frames look alike, showing 1:01, 1:02 and 1:03 helps nobody
+        if len(hits) < per_file and all(abs(second - s) >= APART for _, s in hits):
+            hits.append((float(scores[i]), second))
+    return [{"path": path, "hits": hits} for path, hits in files.items()]

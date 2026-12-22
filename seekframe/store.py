@@ -2,7 +2,7 @@ import sqlite3
 from pathlib import Path
 
 # bump this when the tables or the clip model change, old indexes get rebuilt on the next sync
-VERSION = 1
+VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS files (
@@ -16,9 +16,11 @@ CREATE VIRTUAL TABLE IF NOT EXISTS chunks USING fts5(
     text, file_id UNINDEXED, page UNINDEXED, line UNINDEXED
 );
 CREATE TABLE IF NOT EXISTS vectors (
-    file_id INTEGER PRIMARY KEY,
+    file_id INTEGER NOT NULL,
+    second REAL,
     vector BLOB NOT NULL
 );
+CREATE INDEX IF NOT EXISTS vectors_file ON vectors (file_id);
 """
 
 
@@ -46,7 +48,7 @@ class Store:
                 "UPDATE files SET mtime = ?, size = ? WHERE path = ?", (mtime, size, path)
             )
 
-    def save(self, path, mtime, size, digest, chunks=(), vector=None):
+    def save(self, path, mtime, size, digest, chunks=(), vectors=()):
         # one transaction, so a crash can't leave half a file in the index
         with self.db:
             self._delete(path)
@@ -58,8 +60,10 @@ class Store:
                 "INSERT INTO chunks (text, file_id, page, line) VALUES (?, ?, ?, ?)",
                 [(text, cur.lastrowid, page, line) for page, line, text in chunks],
             )
-            if vector is not None:
-                self.db.execute("INSERT INTO vectors VALUES (?, ?)", (cur.lastrowid, vector))
+            self.db.executemany(
+                "INSERT INTO vectors VALUES (?, ?, ?)",
+                [(cur.lastrowid, second, vector) for second, vector in vectors],
+            )
 
     def remove(self, path):
         with self.db:
@@ -75,7 +79,7 @@ class Store:
 
     def vectors(self):
         return self.db.execute(
-            "SELECT files.path, vector FROM vectors JOIN files ON files.id = file_id"
+            "SELECT files.path, second, vector FROM vectors JOIN files ON files.id = file_id"
         ).fetchall()
 
     def search(self, query, limit=10, per_file=3):

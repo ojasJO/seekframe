@@ -1,37 +1,11 @@
-import io
-
-import numpy as np
 import pytest
+from fake import COLOURS, FakeClip
 from PIL import Image
 
 from seekframe import images
-from seekframe.extract import Unreadable
 from seekframe.images import search_images
 from seekframe.store import Store
 from seekframe.sync import sync
-
-COLOURS = {"red": (255, 0, 0), "green": (0, 255, 0), "blue": (0, 0, 255)}
-
-
-class FakeClip:
-    """The real model is too big for tests. This one only understands colours."""
-
-    def __init__(self):
-        self.batches = []
-
-    def prepare(self, data):
-        try:
-            return np.asarray(Image.open(io.BytesIO(data)).convert("RGB")).mean(axis=(0, 1))
-        except OSError as e:
-            raise Unreadable(e) from e
-
-    def embed_images(self, prepared):
-        self.batches.append(len(prepared))
-        vectors = np.stack(prepared).astype(np.float32)
-        return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
-
-    def embed_text(self, text):
-        return np.array(COLOURS[text], dtype=np.float32) / 255
 
 
 @pytest.fixture
@@ -54,9 +28,9 @@ def test_closest_image_first(store, clip, tmp_path):
     for colour in COLOURS:
         draw(tmp_path / f"{colour}.png", colour)
     assert sync(store, tmp_path, lambda: clip) == {"added": 3}
-    path, score = search_images(store, clip, "green")[0]
-    assert path.endswith("green.png")
-    assert score == pytest.approx(1)
+    best = search_images(store, clip, "green")[0]
+    assert best["path"].endswith("green.png")
+    assert best["hits"] == [(pytest.approx(1), None)]
     assert len(search_images(store, clip, "green", limit=2)) == 2
 
 
@@ -68,7 +42,7 @@ def test_edit_and_delete(store, clip, tmp_path):
     # both files are the same size, so make sure the time differs
     photo.touch()
     assert sync(store, tmp_path, lambda: clip) == {"updated": 1}
-    assert search_images(store, clip, "blue")[0][1] == pytest.approx(1)
+    assert search_images(store, clip, "blue")[0]["hits"][0][0] == pytest.approx(1)
     assert len(store.vectors()) == 1
 
     photo.unlink()

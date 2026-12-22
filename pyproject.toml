@@ -12,8 +12,8 @@ license = { file = "LICENSE" }
 dependencies = ["pypdfium2>=5"]
 
 [project.optional-dependencies]
-images = ["open_clip_torch>=3", "numpy", "pillow"]
-dev = ["pytest", "ruff", "pypdf[crypto]", "numpy", "pillow"]
+images = ["open_clip_torch>=3", "numpy", "pillow", "opencv-python-headless"]
+dev = ["pytest", "ruff", "pypdf[crypto]", "numpy", "pillow", "opencv-python-headless"]
 
 [project.scripts]
 seekframe = "seekframe.cli:main"
