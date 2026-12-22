@@ -2,6 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from . import images
 from .store import Store
 from .sync import sync
 
@@ -17,6 +18,7 @@ def main():
     p = sub.add_parser("search", help="search everything indexed so far")
     p.add_argument("query")
     p.add_argument("-n", type=int, default=10, help="number of files to show")
+    p.add_argument("--images", action="store_true", help="search pictures by what's in them")
 
     args = parser.parse_args()
     # windows consoles still choke on some characters
@@ -29,6 +31,16 @@ def main():
             except NotADirectoryError as e:
                 sys.exit(f"not a folder: {e}")
             print(", ".join(f"{n} {what}" for what, n in count.items()) or "nothing to index")
+            if count["images skipped"]:
+                print("image search isn't installed, see the README")
+        elif args.images:
+            if not images.available():
+                sys.exit("image search isn't installed, see the README")
+            hits = images.search_images(store, images.Clip(), args.query, args.n)
+            for path, score in hits:
+                print(f"{score:.2f}  {path}")
+            if not hits:
+                print("no images indexed yet")
         else:
             files = store.search(args.query, args.n)
             for file in files:

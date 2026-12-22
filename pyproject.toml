@@ -12,7 +12,8 @@ license = { file = "LICENSE" }
 dependencies = ["pypdfium2>=5"]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "pypdf[crypto]"]
+images = ["open_clip_torch>=3", "numpy", "pillow"]
+dev = ["pytest", "ruff", "pypdf[crypto]", "numpy", "pillow"]
 
 [project.scripts]
 seekframe = "seekframe.cli:main"

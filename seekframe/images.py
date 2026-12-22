@@ -1,0 +1,79 @@
+import io
+from importlib.util import find_spec
+
+from .extract import Unreadable
+
+IMAGES = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+BATCH = 32
+MODEL = ("laion/CLIP-ViT-B-32-laion2B-s34B-b79K", "open_clip_model.safetensors")
+
+
+def available():
+    return find_spec("open_clip") is not None
+
+
+class Clip:
+    """Turns images and text into vectors that can be compared with each other."""
+
+    def __init__(self):
+        # slow to import, so only when it's really needed
+        import open_clip
+        import torch
+
+        self.torch = torch
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.model, self.preprocess = open_clip.create_model_from_pretrained(
+            "ViT-B-32", pretrained=self._weights(), device=self.device
+        )
+        self.model.eval()
+        self.tokenizer = open_clip.get_tokenizer("ViT-B-32")
+
+    def _weights(self):
+        from huggingface_hub import hf_hub_download
+        from huggingface_hub.errors import LocalEntryNotFoundError
+
+        # it checks for updates online every time otherwise, which made searches slow
+        try:
+            return hf_hub_download(*MODEL, local_files_only=True)
+        except LocalEntryNotFoundError:
+            return hf_hub_download(*MODEL)
+
+    def prepare(self, data):
+        from PIL import Image, ImageOps
+
+        try:
+            with Image.open(io.BytesIO(data)) as image:
+                # clip only sees 224x224, so don't decode big jpegs at full size
+                image.draft("RGB", (448, 448))
+                # phones store photos sideways and add a "rotate me" tag
+                return self.preprocess(ImageOps.exif_transpose(image).convert("RGB"))
+        except Exception as e:
+            raise Unreadable(e) from e
+
+    def embed_images(self, prepared):
+        with self.torch.inference_mode():
+            batch = self.torch.stack(prepared).to(self.device)
+            return self._to_numpy(self.model.encode_image(batch))
+
+    def embed_text(self, text):
+        with self.torch.inference_mode():
+            tokens = self.tokenizer([text]).to(self.device)
+            return self._to_numpy(self.model.encode_text(tokens))[0]
+
+    def _to_numpy(self, vectors):
+        # length 1, so a dot product is the cosine similarity
+        vectors = vectors / vectors.norm(dim=-1, keepdim=True)
+        return vectors.float().cpu().numpy()
+
+
+def search_images(store, clip, query, limit=10):
+    """Closest images first, as (path, score). There is always a closest one, even if it's bad."""
+    import numpy as np
+
+    rows = store.vectors()
+    if not rows or not query.strip():
+        return []
+    matrix = np.frombuffer(b"".join(r["vector"] for r in rows), dtype=np.float32)
+    scores = matrix.reshape(len(rows), -1) @ clip.embed_text(query)
+    best = np.argsort(-scores)[:limit]
+    return [(rows[i]["path"], float(scores[i])) for i in best]
