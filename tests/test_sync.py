@@ -41,7 +41,7 @@ def test_same_content_new_mtime(store, tmp_path):
 def test_line_numbers(store, tmp_path):
     (tmp_path / "long.txt").write_text("filler\n" * 45 + "needle\n")
     sync(store, tmp_path)
-    assert store.search("needle")[0]["line"] == 41
+    assert store.search("needle")[0]["hits"][0]["line"] == 41
 
 
 def test_missing_folder_keeps_index(store, tmp_path):

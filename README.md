@@ -4,8 +4,9 @@
 
 **Search inside your files, not just their names.**
 
-Point it at a folder, then search. Results give you the file and roughly where to look:
-the page for a PDF, or the start of the matching 20 line block for a text file.
+Point it at a folder, then search. Results are grouped by file, best match first, and tell
+you roughly where to look: the page for a PDF, or the start of the matching 20 line
+block for a text file.
 
 Right now it handles text files and PDFs. The plan is one search box over documents,
 images and videos, where a video result takes you to the right second.
@@ -29,7 +30,7 @@ and drops the ones you deleted.
 
 - [x] text, markdown and code files
 - [x] incremental sync (new, edited, deleted)
-- [x] keyword search
+- [x] keyword search, grouped by file
 - [ ] exact line numbers, not just the block
 - [x] PDFs, with page numbers
 - [ ] scanned PDFs (these have no text in them, so they need OCR)

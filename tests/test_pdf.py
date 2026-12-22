@@ -44,7 +44,7 @@ def make_pdf(*pages, password=None, owner=None):
 def test_finds_the_right_page(store, tmp_path):
     (tmp_path / "notes.PDF").write_bytes(make_pdf("intro", "", "gradient descent"))
     assert sync(store, tmp_path) == {"added": 1}
-    hits = store.search("gradient")
+    hits = store.search("gradient")[0]["hits"]
     assert [(h["page"], h["line"]) for h in hits] == [(3, None)]
 
 
@@ -102,5 +102,5 @@ def test_old_index_is_rebuilt(tmp_path):
 
     # and only once
     store = Store(path)
-    assert store.search("hello")[0]["page"] == 2
+    assert store.search("hello")[0]["hits"][0]["page"] == 2
     store.close()

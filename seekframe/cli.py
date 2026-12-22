@@ -16,7 +16,7 @@ def main():
 
     p = sub.add_parser("search", help="search everything indexed so far")
     p.add_argument("query")
-    p.add_argument("-n", type=int, default=10, help="number of results")
+    p.add_argument("-n", type=int, default=10, help="number of files to show")
 
     args = parser.parse_args()
     # windows consoles still choke on some characters
@@ -30,12 +30,16 @@ def main():
                 sys.exit(f"not a folder: {e}")
             print(", ".join(f"{n} {what}" for what, n in count.items()) or "nothing to index")
         else:
-            hits = store.search(args.query, args.n)
-            for hit in hits:
-                where = f" page {hit['page']}" if hit["page"] else f":{hit['line']}"
-                print(hit["path"] + where)
-                print("    " + " ".join(hit["preview"].split()))
-            if not hits:
+            files = store.search(args.query, args.n)
+            for file in files:
+                print(file["path"])
+                for hit in file["hits"]:
+                    where = f"page {hit['page']}" if hit["page"] else f"line {hit['line']}"
+                    print(f"    {where}: " + " ".join(hit["preview"].split()))
+                more = file["total"] - len(file["hits"])
+                if more:
+                    print(f"    and {more} more")
+            if not files:
                 print("no matches")
     finally:
         store.close()

@@ -64,17 +64,39 @@ class Store:
         )
         self.db.execute("DELETE FROM files WHERE path = ?", (path,))
 
-    def search(self, query, limit=10):
+    def search(self, query, limit=10, per_file=3):
+        """Best files first, each with its best few matches."""
         # quote each word, otherwise things like c++ or a stray " are fts5 syntax errors
-        words = ['"' + w.replace('"', '""') + '"' for w in query.split()]
+        words = " ".join('"' + w.replace('"', '""') + '"' for w in query.split())
         if not words:
             return []
-        return self.db.execute(
+
+        files = {}
+        rows = self.db.execute(
             """
-            SELECT files.path, chunks.page, chunks.line,
-                   snippet(chunks, 0, '[', ']', '...', 16) AS preview
+            SELECT chunks.rowid AS id, files.path, chunks.page, chunks.line
             FROM chunks JOIN files ON files.id = chunks.file_id
-            WHERE chunks MATCH ? ORDER BY bm25(chunks) LIMIT ?
+            WHERE chunks MATCH ? ORDER BY bm25(chunks)
             """,
-            (" ".join(words), limit),
-        ).fetchall()
+            (words,),
+        )
+        # rows come best first, so a file ranks by its best match
+        for row in rows:
+            file = files.setdefault(row["path"], {"path": row["path"], "total": 0, "hits": []})
+            file["total"] += 1
+            if len(file["hits"]) < per_file:
+                file["hits"].append(dict(row))
+
+        results = list(files.values())[:limit]
+        for file in results:
+            for hit in file["hits"]:
+                hit["preview"] = self._preview(words, hit["id"])
+        return results
+
+    def _preview(self, words, chunk_id):
+        # separate query because making previews for every match is slow
+        return self.db.execute(
+            "SELECT snippet(chunks, 0, '[', ']', '...', 16) FROM chunks "
+            "WHERE chunks MATCH ? AND rowid = ?",
+            (words, chunk_id),
+        ).fetchone()[0]
