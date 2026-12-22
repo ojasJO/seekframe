@@ -2,7 +2,7 @@ import sqlite3
 from pathlib import Path
 
 # bump this when the tables or the clip model change, old indexes get rebuilt on the next sync
-VERSION = 2
+VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS files (
@@ -58,7 +58,9 @@ class Store:
             )
             self.db.executemany(
                 "INSERT INTO chunks (text, file_id, page, line) VALUES (?, ?, ?, ?)",
-                [(text, cur.lastrowid, page, line) for page, line, text in chunks],
+                # the name is searchable too, it has no page or line
+                [(Path(path).stem, cur.lastrowid, None, None)]
+                + [(text, cur.lastrowid, page, line) for page, line, text in chunks],
             )
             self.db.executemany(
                 "INSERT INTO vectors VALUES (?, ?, ?)",
@@ -76,6 +78,9 @@ class Store:
                 (path,),
             )
         self.db.execute("DELETE FROM files WHERE path = ?", (path,))
+
+    def has_vectors(self):
+        return self.db.execute("SELECT 1 FROM vectors LIMIT 1").fetchone() is not None
 
     def vectors(self):
         return self.db.execute(

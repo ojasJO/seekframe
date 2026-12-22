@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 from . import images
+from .search import search
 from .store import Store
 from .sync import sync
 
@@ -11,6 +12,61 @@ def clock(second):
     minutes, seconds = divmod(int(second), 60)
     hours, minutes = divmod(minutes, 60)
     return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
+
+
+def show_text(file):
+    for hit in file["hits"]:
+        if hit["page"]:
+            where = f"page {hit['page']}"
+        elif hit["line"]:
+            where = f"line {hit['line']}"
+        else:
+            where = "name"
+        print(f"    {where}: " + " ".join(hit["preview"].split()))
+    more = file["total"] - len(file["hits"])
+    if more:
+        print(f"    and {more} more")
+
+
+def show_looks(file):
+    for score, second in file["hits"]:
+        at = "" if second is None else f" at {clock(second)}"
+        print(f"    looks like it{at} ({score:.2f})")
+
+
+def run_sync(store, folder):
+    try:
+        count = sync(store, folder)
+    except NotADirectoryError as e:
+        sys.exit(f"not a folder: {e}")
+    print(", ".join(f"{n} {what}" for what, n in count.items()) or "nothing to index")
+    if count["images skipped"] or count["videos skipped"]:
+        print("image search isn't installed, see the README")
+
+
+def run_search(store, args):
+    if args.images and not images.available():
+        sys.exit("image search isn't installed, see the README")
+
+    # loading clip takes a few seconds, so skip it when there's nothing for it to do
+    clip = None
+    if not args.text and images.available() and store.has_vectors():
+        clip = images.Clip()
+
+    if args.images:
+        found = images.search_images(store, clip, args.query, args.n) if clip else []
+        files = [{"path": f["path"], "looks": f} for f in found]
+    else:
+        files = search(store, args.query, clip, args.n)
+
+    for file in files:
+        print(file["path"])
+        if "text" in file:
+            show_text(file["text"])
+        if "looks" in file:
+            show_looks(file["looks"])
+    if not files:
+        print("no matches")
 
 
 def main():
@@ -24,7 +80,9 @@ def main():
     p = sub.add_parser("search", help="search everything indexed so far")
     p.add_argument("query")
     p.add_argument("-n", type=int, default=10, help="number of files to show")
-    p.add_argument("--images", action="store_true", help="search pictures and videos by what's in them")
+    only = p.add_mutually_exclusive_group()
+    only.add_argument("--text", action="store_true", help="only words, starts faster")
+    only.add_argument("--images", action="store_true", help="only pictures and videos")
 
     args = parser.parse_args()
     # windows consoles still choke on some characters
@@ -32,35 +90,9 @@ def main():
     store = Store(args.db)
     try:
         if args.command == "sync":
-            try:
-                count = sync(store, args.folder)
-            except NotADirectoryError as e:
-                sys.exit(f"not a folder: {e}")
-            print(", ".join(f"{n} {what}" for what, n in count.items()) or "nothing to index")
-            if count["images skipped"] or count["videos skipped"]:
-                print("image search isn't installed, see the README")
-        elif args.images:
-            if not images.available():
-                sys.exit("image search isn't installed, see the README")
-            files = images.search_images(store, images.Clip(), args.query, args.n)
-            for file in files:
-                print(file["path"])
-                for score, second in file["hits"]:
-                    print(f"    {score:.2f}" + (f" at {clock(second)}" if second is not None else ""))
-            if not files:
-                print("no images or videos indexed yet")
+            run_sync(store, args.folder)
         else:
-            files = store.search(args.query, args.n)
-            for file in files:
-                print(file["path"])
-                for hit in file["hits"]:
-                    where = f"page {hit['page']}" if hit["page"] else f"line {hit['line']}"
-                    print(f"    {where}: " + " ".join(hit["preview"].split()))
-                more = file["total"] - len(file["hits"])
-                if more:
-                    print(f"    and {more} more")
-            if not files:
-                print("no matches")
+            run_search(store, args)
     finally:
         store.close()
 

@@ -9,8 +9,7 @@ you roughly where to look: the page for a PDF, or the start of the matching 20 l
 block for a text file.
 
 It handles text files, PDFs, images and videos. A video result takes you to the right
-second. Next up is one ranking over all of them, right now pictures and videos have
-their own search.
+second. One search covers all of it.
 
 ## Run it
 
@@ -37,15 +36,21 @@ install. For an NVIDIA GPU get PyTorch first, otherwise skip the first line:
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
 pip install -e ".[images]"
 seekframe sync path/to/photos/and/videos
-seekframe search --images "a dog on a beach"
+seekframe search "a dog on a beach"
 ```
 
-The first sync downloads the model (about 600 MB). The number next to each result is how
-close the match is. There's always a closest one, so a low number means it probably
-isn't there.
+The first sync downloads the model (about 600 MB). The number next to a picture is how
+close the match is. Weak ones are left out, use `--images` to see the closest ones anyway.
+`--text` skips pictures and starts faster.
 
 Videos get one frame per second, minus the ones that barely differ from the last. So
 something that's only on screen for a moment can be missed. Sound isn't used yet.
+
+## How the ranking works
+
+Text is ranked by SQLite's BM25, pictures and videos by CLIP. Those scores can't be
+compared, so the two lists are merged by position instead (reciprocal rank fusion). A file
+in both lists, like a photo of a cat called `cat.jpg`, gets points from both.
 
 ## Where it's at
 
@@ -59,7 +64,7 @@ something that's only on screen for a moment can be missed. Sound isn't used yet
 - [x] images, searched by what's in them
 - [x] videos, with timestamps
 - [ ] what's said in videos
-- [ ] one ranking across all of the above
+- [x] one ranking across all of the above
 - [ ] API and a web page
 - [ ] accuracy and speed numbers
 
@@ -70,6 +75,7 @@ seekframe/store.py    sqlite tables and search
 seekframe/extract.py  gets the text out of a file
 seekframe/images.py   turns images into vectors and compares them
 seekframe/video.py    picks frames out of videos
+seekframe/search.py   merges text and picture results
 seekframe/sync.py     works out what changed in a folder
 seekframe/cli.py      the commands
 ```
