@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "seekframe"
+version = "0.1.0"
+description = "Search inside your files, not just their names"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+seekframe = "seekframe.cli:main"
+
+[tool.setuptools]
+packages = ["seekframe"]
