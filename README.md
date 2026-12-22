@@ -1,5 +1,7 @@
 # seekframe
 
+[![tests](https://github.com/ojasJO/seekframe/actions/workflows/tests.yml/badge.svg)](https://github.com/ojasJO/seekframe/actions/workflows/tests.yml)
+
 **Search inside your files, not just their names.**
 
 Point it at a folder, then search. Results give you the file and roughly where to look:
@@ -17,6 +19,8 @@ pip install -e .
 seekframe sync path/to/folder
 seekframe search "gradient descent"
 ```
+
+If Windows says it can't find `seekframe`, use `py -m seekframe.cli` instead.
 
 Run `sync` again whenever the folder changes. It only re-reads files that changed,
 and drops the ones you deleted.
@@ -54,3 +58,7 @@ somewhere else.
 pip install -e ".[dev]"
 pytest
 ```
+
+## License
+
+MIT
