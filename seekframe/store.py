@@ -4,6 +4,9 @@ from pathlib import Path
 # bump this when the tables or the clip model change, old indexes get rebuilt on the next sync
 VERSION = 3
 
+# put around the matching words in a preview, whoever shows it swaps them for something nicer
+MARK = ("\x02", "\x03")
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS files (
     id INTEGER PRIMARY KEY,
@@ -33,14 +36,25 @@ class Store:
         if self.db.execute("PRAGMA user_version").fetchone()[0] != VERSION:
             for table in ("files", "chunks", "vectors"):
                 self.db.execute(f"DROP TABLE IF EXISTS {table}")
-        self.db.executescript(SCHEMA)
-        self.db.execute(f"PRAGMA user_version = {VERSION}")
+            self.db.executescript(SCHEMA)
+            self.db.execute(f"PRAGMA user_version = {VERSION}")
 
     def close(self):
         self.db.close()
 
     def files(self):
         return {r["path"]: r for r in self.db.execute("SELECT * FROM files")}
+
+    def is_empty(self):
+        return self.db.execute("SELECT 1 FROM files LIMIT 1").fetchone() is None
+
+    def id_of(self, path):
+        row = self.db.execute("SELECT id FROM files WHERE path = ?", (path,)).fetchone()
+        return row and row["id"]
+
+    def path_of(self, file_id):
+        row = self.db.execute("SELECT path FROM files WHERE id = ?", (file_id,)).fetchone()
+        return row and row["path"]
 
     def touch(self, path, mtime, size):
         with self.db:
@@ -119,7 +133,7 @@ class Store:
     def _preview(self, words, chunk_id):
         # separate query because making previews for every match is slow
         return self.db.execute(
-            "SELECT snippet(chunks, 0, '[', ']', '...', 16) FROM chunks "
+            "SELECT snippet(chunks, 0, ?, ?, '...', 16) FROM chunks "
             "WHERE chunks MATCH ? AND rowid = ?",
-            (words, chunk_id),
+            (*MARK, words, chunk_id),
         ).fetchone()[0]

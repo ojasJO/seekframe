@@ -3,7 +3,7 @@ import pytest
 from fake import FakeClip
 
 from seekframe.search import fuse, search
-from seekframe.store import Store
+from seekframe.store import MARK, Store
 
 
 @pytest.fixture
@@ -56,7 +56,7 @@ def test_position_counts_not_score():
 def test_file_names_are_searchable(store):
     store.save("C:/photos/goa_trip-2025.jpg", 1, 1, "x")
     hit = store.search("goa")[0]["hits"][0]
-    assert (hit["page"], hit["line"], hit["preview"]) == (None, None, "[goa]_trip-2025")
+    assert (hit["page"], hit["line"], hit["preview"]) == (None, None, MARK[0] + "goa" + MARK[1] + "_trip-2025")
 
 
 def test_limit(store):

@@ -11,6 +11,20 @@ def available():
     return find_spec("cv2") is not None
 
 
+def frame_at(path, second):
+    import cv2
+
+    video = cv2.VideoCapture(str(path))
+    try:
+        video.set(cv2.CAP_PROP_POS_MSEC, second * 1000)
+        ok, frame = video.read()
+        if not ok:
+            raise Unreadable(path)
+        return cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    finally:
+        video.release()
+
+
 def frames(path):
     """Yields (second, rgb frame), leaving out frames that look like the last one."""
     import cv2

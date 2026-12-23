@@ -11,6 +11,8 @@ block for a text file.
 It handles text files, PDFs, images and videos. A video result takes you to the right
 second. One search covers all of it.
 
+![Searching for coffee finds a recipe, two videos and a photo](docs/screenshot.jpg)
+
 ## Run it
 
 Needs Python 3.11+.
@@ -22,6 +24,16 @@ seekframe search "gradient descent"
 ```
 
 If Windows says it can't find `seekframe`, use `py -m seekframe.cli` instead.
+
+There's also a page with thumbnails, where videos play from the matching second:
+
+```
+pip install -e ".[web]"
+seekframe serve
+```
+
+It only runs on your computer. Other programs can use `/api/search?q=...`, the details are
+at `/docs`.
 
 Run `sync` again whenever the folder changes. It only re-reads files that changed,
 and drops the ones you deleted.
@@ -65,7 +77,7 @@ in both lists, like a photo of a cat called `cat.jpg`, gets points from both.
 - [x] videos, with timestamps
 - [ ] what's said in videos
 - [x] one ranking across all of the above
-- [ ] API and a web page
+- [x] API and a web page
 - [ ] accuracy and speed numbers
 
 ## Layout
@@ -77,6 +89,8 @@ seekframe/images.py   turns images into vectors and compares them
 seekframe/video.py    picks frames out of videos
 seekframe/search.py   merges text and picture results
 seekframe/sync.py     works out what changed in a folder
+seekframe/server.py   the api behind the web page
+seekframe/web/        the page itself
 seekframe/cli.py      the commands
 ```
 

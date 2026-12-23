@@ -13,13 +13,17 @@ dependencies = ["pypdfium2>=5"]
 
 [project.optional-dependencies]
 images = ["open_clip_torch>=3", "numpy", "pillow", "opencv-python-headless"]
-dev = ["pytest", "ruff", "pypdf[crypto]", "numpy", "pillow", "opencv-python-headless"]
+web = ["fastapi", "uvicorn"]
+dev = ["pytest", "ruff", "fastapi", "httpx", "pypdf[crypto]", "numpy", "pillow", "opencv-python-headless"]
 
 [project.scripts]
 seekframe = "seekframe.cli:main"
 
 [tool.setuptools]
 packages = ["seekframe"]
+
+[tool.setuptools.package-data]
+seekframe = ["web/*"]
 
 [tool.ruff]
 line-length = 100

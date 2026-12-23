@@ -1,6 +1,6 @@
 import pytest
 
-from seekframe.store import Store
+from seekframe.store import MARK, Store
 
 
 @pytest.fixture
@@ -29,7 +29,7 @@ def test_best_file_and_page_first(store):
     results = store.search("cats")
     assert [f["path"] for f in results] == ["strong.pdf", "weak.pdf"]
     assert [h["page"] for h in results[0]["hits"]] == [2, 1]
-    assert results[0]["hits"][0]["preview"] == "[cats]"
+    assert results[0]["hits"][0]["preview"] == MARK[0] + "cats" + MARK[1]
 
 
 def test_limit_counts_files(store):

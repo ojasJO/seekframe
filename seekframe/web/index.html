@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>seekframe</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f4f6f8, #14171a);
+    --panel: light-dark(#ffffff, #1d2126);
+    --ink: light-dark(#1a1e23, #e6e9ec);
+    --soft: light-dark(#59636e, #98a2ad);
+    --line: light-dark(#d5dbe1, #30363d);
+    --accent: light-dark(#0b6e63, #5cc9bb);
+    --mark: light-dark(#ffe27a, #6b5700);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 20px; }
+  header { position: sticky; top: 0; z-index: 1; background: var(--bg); border-bottom: 1px solid var(--line); padding: 20px 0 14px; }
+  h1 { font-size: 16px; margin: 0 0 10px; font-weight: 600; }
+  input[type=search] {
+    width: 100%; font: inherit; font-size: 20px; padding: 11px 14px; color: inherit;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .under { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin-top: 10px; font-size: 14px; }
+  fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: 16px; }
+  label { cursor: pointer; }
+  input[type=radio] { accent-color: var(--accent); margin: 0 5px 0 0; }
+  #status { color: var(--soft); margin-left: auto; }
+  ol { list-style: none; margin: 0; padding: 0 0 60px; }
+  li { padding: 20px 0; border-bottom: 1px solid var(--line); }
+  h2 { font-size: 17px; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+  a { color: var(--accent); }
+  h2 a { text-decoration: none; }
+  h2 a:hover { text-decoration: underline; }
+  .folder { color: var(--soft); font-size: 13px; overflow-wrap: anywhere; }
+  .hit { display: grid; grid-template-columns: 76px 1fr; gap: 12px; margin-top: 8px; }
+  .hit > :first-child { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--soft); padding-top: 1px; }
+  .hit p { margin: 0; overflow-wrap: anywhere; }
+  mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
+  .more { color: var(--soft); font-size: 14px; margin: 8px 0 0; }
+  .frames { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+  .frame { font: inherit; font-size: 14px; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; border-radius: 6px; }
+  .frame img { display: block; height: 150px; min-width: 100px; max-width: 100%; object-fit: cover; background: var(--line); border-radius: 6px; }
+  .frame:hover img { outline: 2px solid var(--accent); }
+  .frame span { font-variant-numeric: tabular-nums; }
+  .frame small { color: var(--soft); font-size: 13px; margin-left: 6px; }
+  .note { padding: 48px 0; color: var(--soft); max-width: 60ch; }
+  .note strong { display: block; color: var(--ink); font-size: 18px; font-weight: 600; }
+  code { font-family: "Cascadia Mono", Consolas, monospace; font-size: .92em; }
+  dialog { border: 0; border-radius: 8px; padding: 14px; background: var(--panel); color: var(--ink); width: min(1000px, 94vw); }
+  dialog::backdrop { background: rgb(0 0 0 / .7); }
+  .bar { display: flex; gap: 14px; align-items: baseline; margin-bottom: 10px; }
+  .bar b { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
+  .bar button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 6px; padding: 3px 12px; cursor: pointer; }
+  dialog video, dialog img { display: block; max-width: 100%; max-height: 74vh; margin: auto; }
+  @media (max-width: 520px) {
+    .hit { grid-template-columns: 1fr; gap: 0; }
+    .frame img { height: 110px; }
+    #status { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <form class="wrap" role="search">
+    <h1>seekframe</h1>
+    <input type="search" name="q" aria-label="Search your files" autocomplete="off" autofocus
+           placeholder="A word, or what the picture shows">
+    <div class="under">
+      <fieldset aria-label="Search in">
+        <label><input type="radio" name="only" value="all" checked>Everything</label>
+        <label><input type="radio" name="only" value="text">Words</label>
+        <label><input type="radio" name="only" value="images">Pictures and videos</label>
+      </fieldset>
+      <span id="status" role="status"></span>
+    </div>
+  </form>
+</header>
+<main class="wrap"><ol id="results"></ol></main>
+
+<dialog aria-labelledby="viewer-name">
+  <div class="bar"><b id="viewer-name"></b><a target="_blank">Open file</a><button>Close</button></div>
+  <div id="viewer"></div>
+</dialog>
+
+<script>
+const form = document.querySelector("form");
+const list = document.querySelector("#results");
+const status = document.querySelector("#status");
+const dialog = document.querySelector("dialog");
+const viewer = document.querySelector("#viewer");
+let current;
+
+// el("a", {href: "/x"}, "text", otherElement)
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function clock(second) {
+  const s = Math.floor(second), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  const two = n => String(n).padStart(2, "0");
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+
+// the server wraps matching words in \x02 and \x03
+function preview(text) {
+  const p = el("p");
+  for (const part of text.split("\x02")) {
+    const [word, rest] = part.split("\x03");
+    if (rest === undefined) p.append(word);
+    else p.append(el("mark", {}, word), rest);
+  }
+  return p;
+}
+
+function textHit(file, hit) {
+  let where = el("span", {}, hit.line ? `line ${hit.line}` : "name");
+  if (hit.page)
+    where = el("a", {href: `/file/${file.id}#page=${hit.page}`, target: "_blank"}, `page ${hit.page}`);
+  return el("div", {className: "hit"}, where, preview(hit.preview));
+}
+
+function frame(file, look) {
+  const second = look?.second ?? 0;
+  const time = file.kind === "video" ? clock(second) : "";
+  const img = el("img", {
+    src: `/thumb/${file.id}?t=${second}`, loading: "lazy",
+    alt: time ? `${file.name} at ${time}` : file.name,
+  });
+  const button = el("button", {type: "button", className: "frame"}, img, el("span", {}, time));
+  if (look) button.append(el("small", {title: "How close the match is"}, look.score.toFixed(2)));
+  button.onclick = () => show(file, second);
+  return button;
+}
+
+function show(file, second) {
+  const url = `/file/${file.id}`;
+  dialog.querySelector("b").textContent = file.name;
+  dialog.querySelector("a").href = url;
+  if (file.kind === "video") {
+    const player = el("video", {src: `${url}#t=${second}`, controls: true, autoplay: true});
+    player.onerror = () => player.replaceWith(
+      el("p", {}, `Your browser can't play this kind of video. Open it in a video player and go to ${clock(second)}.`));
+    viewer.replaceChildren(player);
+  } else {
+    viewer.replaceChildren(el("img", {src: url, alt: file.name}));
+  }
+  dialog.showModal();
+}
+
+function item(file) {
+  const li = el("li", {},
+    el("h2", {}, el("a", {href: `/file/${file.id}`, target: "_blank"}, file.name)),
+    el("div", {className: "folder"}, file.folder));
+  if (file.kind === "image" || file.kind === "video") {
+    const looks = file.looks.length ? file.looks : [null];
+    li.append(el("div", {className: "frames"}, ...looks.map(l => frame(file, l))));
+  }
+  li.append(...file.text.map(hit => textHit(file, hit)));
+  if (file.more) li.append(el("p", {className: "more"}, `and ${file.more} more in this file`));
+  return li;
+}
+
+function note(title, ...rest) {
+  list.replaceChildren(el("li", {className: "note"}, el("strong", {}, title), ...rest));
+}
+
+async function search() {
+  current?.abort();
+  const {q, only} = Object.fromEntries(new FormData(form));
+  history.replaceState(null, "", q ? `?${new URLSearchParams({q, only})}` : "/");
+  if (!q.trim()) {
+    list.replaceChildren();
+    status.textContent = "";
+    return;
+  }
+  const mine = current = new AbortController();
+  // the first picture search has to load the model
+  const slow = setTimeout(() => status.textContent = "Loading the picture model...", 600);
+  try {
+    const answer = await fetch(`/api/search?${new URLSearchParams({q, only})}`, {signal: mine.signal});
+    if (!answer.ok) throw new Error(answer.status);
+    const {results, empty_index, ms} = await answer.json();
+    clearTimeout(slow);
+    status.textContent = results.length ? `${results.length} ${results.length === 1 ? "file" : "files"}, ${ms} ms` : "";
+    if (results.length) list.replaceChildren(...results.map(item));
+    else if (empty_index) note("Nothing is indexed yet", "Run ", el("code", {}, "seekframe sync path/to/folder"), " and search again.");
+    else note("No matches", "Try fewer words, or describe what the picture shows.");
+  } catch (e) {
+    clearTimeout(slow);
+    if (e.name === "AbortError") return;
+    status.textContent = "";
+    note("The search didn't work", "Check that ", el("code", {}, "seekframe serve"), " is still running, then try again.");
+  }
+}
+
+let wait;
+form.oninput = e => {
+  clearTimeout(wait);
+  wait = setTimeout(search, e.target.type === "radio" ? 0 : 350);
+};
+form.onsubmit = e => { e.preventDefault(); clearTimeout(wait); search(); };
+function hide() {
+  viewer.replaceChildren();  // or the sound keeps going
+  dialog.close();
+}
+dialog.querySelector("button").onclick = hide;
+dialog.onclick = e => { if (e.target === dialog) hide(); };
+dialog.oncancel = hide;  // esc
+
+const start = new URLSearchParams(location.search);
+if (start.get("q")) {
+  form.q.value = start.get("q");
+  form.only.value = start.get("only") ?? "all";
+  search();
+}
+</script>
+</body>
+</html>

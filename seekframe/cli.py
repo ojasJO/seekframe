@@ -4,7 +4,7 @@ from pathlib import Path
 
 from . import images
 from .search import search
-from .store import Store
+from .store import MARK, Store
 from .sync import sync
 
 
@@ -22,7 +22,8 @@ def show_text(file):
             where = f"line {hit['line']}"
         else:
             where = "name"
-        print(f"    {where}: " + " ".join(hit["preview"].split()))
+        preview = hit["preview"].replace(MARK[0], "[").replace(MARK[1], "]")
+        print(f"    {where}: " + " ".join(preview.split()))
     more = file["total"] - len(file["hits"])
     if more:
         print(f"    and {more} more")
@@ -69,6 +70,19 @@ def run_search(store, args):
         print("no matches")
 
 
+def run_server(args):
+    try:
+        import uvicorn
+
+        from .server import create_app
+    except ImportError:
+        sys.exit("the web page isn't installed, see the README")
+    print(f"open http://127.0.0.1:{args.port} (ctrl+c to stop)")
+    # 127.0.0.1 so nobody else on the wifi can search your files
+    app = create_app(args.db, warm_up=True)
+    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+
+
 def main():
     parser = argparse.ArgumentParser(prog="seekframe")
     parser.add_argument("--db", default=Path.home() / ".seekframe" / "index.db")
@@ -84,7 +98,12 @@ def main():
     only.add_argument("--text", action="store_true", help="only words, starts faster")
     only.add_argument("--images", action="store_true", help="only pictures and videos")
 
+    p = sub.add_parser("serve", help="open the search page on this computer")
+    p.add_argument("--port", type=int, default=8000)
+
     args = parser.parse_args()
+    if args.command == "serve":
+        return run_server(args)
     # windows consoles still choke on some characters
     sys.stdout.reconfigure(errors="replace")
     store = Store(args.db)
