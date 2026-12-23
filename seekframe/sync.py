@@ -11,6 +11,10 @@ SKIP = {".git", ".venv", "venv", "node_modules", "__pycache__"}
 
 def find_files(root):
     for folder, dirs, names in os.walk(root):
+        if any(d.endswith(".dist-info") for d in dirs):
+            # installed python packages, not something you wrote
+            dirs.clear()
+            continue
         dirs[:] = [d for d in dirs if d not in SKIP]
         for name in names:
             path = Path(folder, name)
@@ -51,6 +55,7 @@ def sync(store, root, load_clip=None):
     waiting = []  # images go through the gpu in batches
 
     known = store.files()
+    found = set()
     count = Counter()
 
     def save_images():
@@ -62,6 +67,7 @@ def sync(store, root, load_clip=None):
 
     for path in find_files(root):
         key = str(path)
+        found.add(key)
         suffix = path.suffix.lower()
         old = known.get(key)
         if suffix in images.IMAGES and load_clip is None:
@@ -123,7 +129,7 @@ def sync(store, root, load_clip=None):
         save_images()
 
     for key in known:
-        if Path(key).is_relative_to(root) and not os.path.exists(key):
+        if key not in found and Path(key).is_relative_to(root):
             store.remove(key)
             count["removed"] += 1
 

@@ -80,3 +80,14 @@ def test_locked_file_is_retried(store, tmp_path, monkeypatch):
 @pytest.mark.parametrize("query", ['"', "c++", "a AND", "", "foo:bar", "*"])
 def test_odd_queries_dont_crash(store, query):
     assert store.search(query) == []
+
+
+def test_installed_packages_are_skipped(store, tmp_path):
+    libs = tmp_path / "libs"
+    (libs / "numpy").mkdir(parents=True)
+    (libs / "numpy" / "core.py").write_text("needle")
+    assert sync(store, tmp_path) == {"added": 1}
+
+    # already indexed ones go away too
+    (libs / "numpy-2.0.dist-info").mkdir()
+    assert sync(store, tmp_path) == {"removed": 1}

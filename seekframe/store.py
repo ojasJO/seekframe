@@ -2,7 +2,7 @@ import sqlite3
 from pathlib import Path
 
 # bump this when the tables or the clip model change, old indexes get rebuilt on the next sync
-VERSION = 3
+VERSION = 4
 
 # put around the matching words in a preview, whoever shows it swaps them for something nicer
 MARK = ("\x02", "\x03")
@@ -25,6 +25,12 @@ CREATE TABLE IF NOT EXISTS vectors (
 );
 CREATE INDEX IF NOT EXISTS vectors_file ON vectors (file_id);
 """
+
+
+def first_chunk(file_id):
+    # fts5 tables can't have an index on file_id, so finding a file's chunks means reading
+    # all of them. with a range of rowids per file there's nothing to look for
+    return file_id << 32
 
 
 class Store:
@@ -71,10 +77,12 @@ class Store:
                 (path, mtime, size, digest),
             )
             self.db.executemany(
-                "INSERT INTO chunks (text, file_id, page, line) VALUES (?, ?, ?, ?)",
+                "INSERT INTO chunks (rowid, text, file_id, page, line) VALUES (?, ?, ?, ?, ?)",
                 # the name is searchable too, it has no page or line
-                [(Path(path).stem, cur.lastrowid, None, None)]
-                + [(text, cur.lastrowid, page, line) for page, line, text in chunks],
+                [
+                    (first_chunk(cur.lastrowid) + n, text, cur.lastrowid, page, line)
+                    for n, (page, line, text) in enumerate([(None, None, Path(path).stem), *chunks])
+                ],
             )
             self.db.executemany(
                 "INSERT INTO vectors VALUES (?, ?, ?)",
@@ -86,12 +94,15 @@ class Store:
             self._delete(path)
 
     def _delete(self, path):
-        for table in ("chunks", "vectors"):
-            self.db.execute(
-                f"DELETE FROM {table} WHERE file_id = (SELECT id FROM files WHERE path = ?)",
-                (path,),
-            )
-        self.db.execute("DELETE FROM files WHERE path = ?", (path,))
+        file_id = self.id_of(path)
+        if file_id is None:
+            return
+        self.db.execute(
+            "DELETE FROM chunks WHERE rowid >= ? AND rowid < ?",
+            (first_chunk(file_id), first_chunk(file_id + 1)),
+        )
+        self.db.execute("DELETE FROM vectors WHERE file_id = ?", (file_id,))
+        self.db.execute("DELETE FROM files WHERE id = ?", (file_id,))
 
     def has_vectors(self):
         return self.db.execute("SELECT 1 FROM vectors LIMIT 1").fetchone() is not None
