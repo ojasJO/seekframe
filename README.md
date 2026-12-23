@@ -11,8 +11,6 @@ block for a text file.
 It handles text files, PDFs, images and videos. A video result takes you to the right
 second. One search covers all of it.
 
-![Searching for coffee finds a recipe, two videos and a photo](docs/screenshot.jpg)
-
 ## Run it
 
 Needs Python 3.11+.
