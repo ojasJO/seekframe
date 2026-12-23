@@ -11,6 +11,8 @@ block for a text file.
 It handles text files, PDFs, images and videos. A video result takes you to the right
 second. One search covers all of it.
 
+![Searching for neural network finds pages in a PDF and moments in a video](docs/screenshot.jpg)
+
 ## Run it
 
 Needs Python 3.11+.
@@ -62,6 +64,22 @@ Text is ranked by SQLite's BM25, pictures and videos by CLIP. Those scores can't
 compared, so the two lists are merged by position instead (reciprocal rank fusion). A file
 in both lists, like a photo of a cat called `cat.jpg`, gets points from both.
 
+## How well it works
+
+Measured on the 5,000 photos in COCO val2017, searching for each of their 25,014 captions
+and checking where the right photo comes up:
+
+| top 1 | top 5 | top 10 |
+|---|---|---|
+| 38.8% | 63.9% | 71.9% |
+
+A search takes 24 ms (median, 30 ms p95) and indexing does about 44 photos per second, on
+a laptop with an RTX 5050. The time doesn't include loading the model.
+
+This is only for photos, PDFs and videos aren't measured yet. A lot of COCO photos look
+alike, so some of the misses still fit the caption. The model is used as it comes, it
+isn't trained on anything here. To run it yourself, see `bench/coco.py`.
+
 ## Where it's at
 
 - [x] text, markdown and code files
@@ -76,7 +94,8 @@ in both lists, like a photo of a cat called `cat.jpg`, gets points from both.
 - [ ] what's said in videos
 - [x] one ranking across all of the above
 - [x] API and a web page
-- [ ] accuracy and speed numbers
+- [x] accuracy and speed numbers for photos
+- [ ] the same for PDFs and videos
 
 ## Layout
 
@@ -90,6 +109,7 @@ seekframe/sync.py     works out what changed in a folder
 seekframe/server.py   the api behind the web page
 seekframe/web/        the page itself
 seekframe/cli.py      the commands
+bench/coco.py         measures photo search
 ```
 
 The index is a single SQLite file at `~/.seekframe/index.db`. Use `--db` to put it
