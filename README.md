@@ -56,7 +56,7 @@ close the match is. Weak ones are left out, use `--images` to see the closest on
 `--text` skips pictures and starts faster.
 
 Videos get one frame per second, minus the ones that barely differ from the last. So
-something that's only on screen for a moment can be missed. Sound isn't used yet.
+something that's only on screen for a moment can be missed.
 
 ## Text in scans and screenshots
 
@@ -68,6 +68,22 @@ only the files that need it are read.
 This is the slow part of a sync, about half a second per scanned page on an RTX 5050 and a
 few seconds without a GPU. A PDF page that already has text isn't read, so words inside its
 pictures are missed.
+
+## What's said in videos
+
+```
+pip install -e ".[speech]"
+seekframe sync path/to/videos
+seekframe search "gradient descent"
+```
+
+Results show when it was said, and the page plays the video from there. It can start up to
+10 seconds early, because short sentences are grouped together.
+
+This uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper) with the small model
+(about 480 MB, downloaded the first time). It runs on your computer, on the CPU, and takes
+roughly a tenth of the video's length. If you synced videos before installing it, just sync
+again. If a video has more than one audio track, only the first is used.
 
 ## How the ranking works
 
@@ -110,7 +126,7 @@ less from a bad scan or handwriting. `bench/ocr.py` does the same with your own 
 - [ ] typo tolerant search
 - [x] images, searched by what's in them
 - [x] videos, with timestamps
-- [ ] what's said in videos
+- [x] what's said in videos
 - [x] one ranking across all of the above
 - [x] API and a web page
 - [x] accuracy and speed numbers for photos and OCR
@@ -124,6 +140,7 @@ seekframe/extract.py  gets the text out of a file
 seekframe/ocr.py      reads the text in pictures
 seekframe/images.py   turns images into vectors and compares them
 seekframe/video.py    picks frames out of videos
+seekframe/speech.py   writes down what's said in videos
 seekframe/search.py   merges text and picture results
 seekframe/sync.py     works out what changed in a folder
 seekframe/server.py   the api behind the web page

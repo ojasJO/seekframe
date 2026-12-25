@@ -13,6 +13,7 @@ dependencies = ["pypdfium2>=5"]
 
 [project.optional-dependencies]
 images = ["open_clip_torch>=3", "numpy", "pillow", "opencv-python-headless", "rapidocr>=3.10"]
+speech = ["faster-whisper>=1.2"]
 web = ["fastapi", "uvicorn"]
 dev = ["pytest", "ruff", "fastapi", "httpx", "pypdf[crypto]", "numpy", "pillow", "opencv-python-headless"]
 

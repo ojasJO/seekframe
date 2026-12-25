@@ -18,6 +18,8 @@ def show_text(file):
     for hit in file["hits"]:
         if hit["page"]:
             where = f"page {hit['page']}"
+        elif hit["second"] is not None:
+            where = f"said at {clock(hit['second'])}"
         elif hit["line"]:
             picture = Path(file["path"]).suffix.lower() in images.IMAGES
             where = "in the picture" if picture else f"line {hit['line']}"

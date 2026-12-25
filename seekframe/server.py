@@ -135,7 +135,7 @@ def describe(store, file):
         "name": path.name,
         "folder": str(path.parent),
         "kind": kind_of(path),
-        "text": [{k: h[k] for k in ("page", "line", "preview")} for h in text["hits"]],
+        "text": [{k: h[k] for k in ("page", "line", "second", "preview")} for h in text["hits"]],
         "more": text["total"] - len(text["hits"]),
         "looks": [
             {"score": round(score, 3), "second": second}

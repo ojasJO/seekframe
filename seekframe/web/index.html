@@ -43,6 +43,7 @@
   .folder { color: var(--soft); font-size: 13px; overflow-wrap: anywhere; }
   .hit { display: grid; grid-template-columns: 76px 1fr; gap: 12px; margin-top: 8px; }
   .hit > :first-child { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--soft); padding-top: 1px; }
+  .hit button { font: inherit; font-size: 14px; background: none; border: 0; padding: 0; text-align: left; text-decoration: underline; cursor: pointer; }
   .hit p { margin: 0; overflow-wrap: anywhere; }
   mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
   .more { color: var(--soft); font-size: 14px; margin: 8px 0 0; }
@@ -128,6 +129,10 @@ function textHit(file, hit) {
   let where = el("span", {}, hit.line ? line : "name");
   if (hit.page)
     where = el("a", {href: `/file/${file.id}#page=${hit.page}`, target: "_blank"}, `page ${hit.page}`);
+  if (hit.second !== null) {
+    where = el("button", {type: "button", title: "Play from here"}, clock(hit.second));
+    where.onclick = () => show(file, hit.second);
+  }
   return el("div", {className: "hit"}, where, preview(hit.preview));
 }
 
@@ -139,7 +144,7 @@ function frame(file, look) {
     alt: time ? `${file.name} at ${time}` : file.name,
   });
   const button = el("button", {type: "button", className: "frame"}, img, el("span", {}, time));
-  if (look) button.append(el("small", {title: "How close the match is"}, look.score.toFixed(2)));
+  if (look?.score) button.append(el("small", {title: "How close the match is"}, look.score.toFixed(2)));
   button.onclick = () => show(file, second);
   return button;
 }
@@ -164,7 +169,9 @@ function item(file) {
     el("h2", {}, el("a", {href: `/file/${file.id}`, target: "_blank"}, file.name)),
     el("div", {className: "folder"}, file.folder));
   if (file.kind === "image" || file.kind === "video") {
-    const looks = file.looks.length ? file.looks : [null];
+    // nothing looks like it, so show the moment where it's said
+    const said = file.text.find(hit => hit.second !== null);
+    const looks = file.looks.length ? file.looks : [said];
     li.append(el("div", {className: "frames"}, ...looks.map(l => frame(file, l))));
   }
   li.append(...file.text.map(hit => textHit(file, hit)));

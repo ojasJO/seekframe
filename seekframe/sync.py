@@ -3,7 +3,7 @@ import os
 from collections import Counter
 from pathlib import Path
 
-from . import images, ocr, video
+from . import images, ocr, speech, video
 from .extract import SUPPORTED, Unreadable, extract, read_scans, split
 
 SKIP = {".git", ".venv", "venv", "node_modules", "__pycache__"}
@@ -43,7 +43,7 @@ def embed_video(clip, path):
     return list(zip(seconds, vectors, strict=True))
 
 
-def sync(store, root, load_clip=None, load_reader=None, progress=None):
+def sync(store, root, load_clip=None, load_reader=None, load_listener=None, progress=None):
     root = Path(root).resolve()
     # without this a typo or an unplugged drive looks like "everything was deleted"
     if not root.is_dir():
@@ -53,8 +53,11 @@ def sync(store, root, load_clip=None, load_reader=None, progress=None):
         load_clip = images.Clip
     if load_reader is None and ocr.available():
         load_reader = ocr.Reader
+    if load_listener is None and speech.available():
+        load_listener = speech.Listener
     clip = None
     reader = None
+    listener = None
     waiting = []  # images go through the gpu in batches
 
     known = store.files()
@@ -75,8 +78,8 @@ def sync(store, root, load_clip=None, load_reader=None, progress=None):
             progress(len(found), path)
         suffix = path.suffix.lower()
         old = known.get(key)
-        # ocr was installed after this one was synced
-        again = old and old["unread"] and load_reader
+        # ocr or speech was installed after this one was synced
+        again = old and old["unread"] and (load_listener if suffix in video.VIDEOS else load_reader)
         if suffix in images.IMAGES and load_clip is None:
             count["images skipped"] += 1
             continue
@@ -122,7 +125,12 @@ def sync(store, root, load_clip=None, load_reader=None, progress=None):
                 continue
             if suffix in video.VIDEOS:
                 clip = clip or load_clip()
-                store.save(*file, vectors=embed_video(clip, path))
+                vectors = embed_video(clip, path)
+                said = []
+                if load_listener:
+                    listener = listener or load_listener()
+                    said = listener.listen(path)
+                store.save(*file, vectors=vectors, speech=said, unread=load_listener is None)
                 count["updated" if old else "added"] += 1
                 continue
             chunks, blank = extract(suffix, data)

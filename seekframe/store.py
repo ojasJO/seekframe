@@ -2,7 +2,7 @@ import sqlite3
 from pathlib import Path
 
 # bump this when the tables or the clip model change, old indexes get rebuilt on the next sync
-VERSION = 5
+VERSION = 6
 
 # put around the matching words in a preview, whoever shows it swaps them for something nicer
 MARK = ("\x02", "\x03")
@@ -14,10 +14,10 @@ CREATE TABLE IF NOT EXISTS files (
     mtime INTEGER NOT NULL,
     size INTEGER NOT NULL,
     hash TEXT NOT NULL,
-    unread INTEGER NOT NULL  -- 1 if it needs ocr and that wasn't installed
+    unread INTEGER NOT NULL  -- 1 if it needs ocr or speech and that wasn't installed
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks USING fts5(
-    text, file_id UNINDEXED, page UNINDEXED, line UNINDEXED
+    text, file_id UNINDEXED, page UNINDEXED, line UNINDEXED, second UNINDEXED
 );
 CREATE TABLE IF NOT EXISTS vectors (
     file_id INTEGER NOT NULL,
@@ -69,7 +69,7 @@ class Store:
                 "UPDATE files SET mtime = ?, size = ? WHERE path = ?", (mtime, size, path)
             )
 
-    def save(self, path, mtime, size, digest, chunks=(), vectors=(), unread=False):
+    def save(self, path, mtime, size, digest, chunks=(), vectors=(), speech=(), unread=False):
         # one transaction, so a crash can't leave half a file in the index
         with self.db:
             self._delete(path)
@@ -77,12 +77,16 @@ class Store:
                 "INSERT INTO files (path, mtime, size, hash, unread) VALUES (?, ?, ?, ?, ?)",
                 (path, mtime, size, digest, unread),
             )
+            # the name is searchable too, it has no page or line
+            rows = [(None, None, None, Path(path).stem)]
+            rows += [(page, line, None, text) for page, line, text in chunks]
+            rows += [(None, None, second, text) for second, text in speech]
             self.db.executemany(
-                "INSERT INTO chunks (rowid, text, file_id, page, line) VALUES (?, ?, ?, ?, ?)",
-                # the name is searchable too, it has no page or line
+                "INSERT INTO chunks (rowid, text, file_id, page, line, second) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
                 [
-                    (first_chunk(cur.lastrowid) + n, text, cur.lastrowid, page, line)
-                    for n, (page, line, text) in enumerate([(None, None, Path(path).stem), *chunks])
+                    (first_chunk(cur.lastrowid) + n, text, cur.lastrowid, page, line, second)
+                    for n, (page, line, second, text) in enumerate(rows)
                 ],
             )
             self.db.executemany(
@@ -123,7 +127,7 @@ class Store:
         files = {}
         rows = self.db.execute(
             """
-            SELECT chunks.rowid AS id, files.path, chunks.page, chunks.line
+            SELECT chunks.rowid AS id, files.path, chunks.page, chunks.line, chunks.second
             FROM chunks JOIN files ON files.id = chunks.file_id
             WHERE chunks MATCH ? ORDER BY bm25(chunks)
             """,
