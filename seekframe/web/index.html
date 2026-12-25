@@ -124,7 +124,8 @@ function preview(text) {
 }
 
 function textHit(file, hit) {
-  let where = el("span", {}, hit.line ? `line ${hit.line}` : "name");
+  const line = file.kind === "image" ? "text in it" : `line ${hit.line}`;
+  let where = el("span", {}, hit.line ? line : "name");
   if (hit.page)
     where = el("a", {href: `/file/${file.id}#page=${hit.page}`, target: "_blank"}, `page ${hit.page}`);
   return el("div", {className: "hit"}, where, preview(hit.preview));

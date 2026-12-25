@@ -2,7 +2,7 @@ import sqlite3
 from pathlib import Path
 
 # bump this when the tables or the clip model change, old indexes get rebuilt on the next sync
-VERSION = 4
+VERSION = 5
 
 # put around the matching words in a preview, whoever shows it swaps them for something nicer
 MARK = ("\x02", "\x03")
@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS files (
     path TEXT UNIQUE NOT NULL,
     mtime INTEGER NOT NULL,
     size INTEGER NOT NULL,
-    hash TEXT NOT NULL
+    hash TEXT NOT NULL,
+    unread INTEGER NOT NULL  -- 1 if it needs ocr and that wasn't installed
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks USING fts5(
     text, file_id UNINDEXED, page UNINDEXED, line UNINDEXED
@@ -68,13 +69,13 @@ class Store:
                 "UPDATE files SET mtime = ?, size = ? WHERE path = ?", (mtime, size, path)
             )
 
-    def save(self, path, mtime, size, digest, chunks=(), vectors=()):
+    def save(self, path, mtime, size, digest, chunks=(), vectors=(), unread=False):
         # one transaction, so a crash can't leave half a file in the index
         with self.db:
             self._delete(path)
             cur = self.db.execute(
-                "INSERT INTO files (path, mtime, size, hash) VALUES (?, ?, ?, ?)",
-                (path, mtime, size, digest),
+                "INSERT INTO files (path, mtime, size, hash, unread) VALUES (?, ?, ?, ?, ?)",
+                (path, mtime, size, digest, unread),
             )
             self.db.executemany(
                 "INSERT INTO chunks (rowid, text, file_id, page, line) VALUES (?, ?, ?, ?, ?)",

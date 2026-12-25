@@ -3,8 +3,8 @@ import os
 from collections import Counter
 from pathlib import Path
 
-from . import images, video
-from .extract import SUPPORTED, Unreadable, extract
+from . import images, ocr, video
+from .extract import SUPPORTED, Unreadable, extract, read_scans, split
 
 SKIP = {".git", ".venv", "venv", "node_modules", "__pycache__"}
 
@@ -43,7 +43,7 @@ def embed_video(clip, path):
     return list(zip(seconds, vectors, strict=True))
 
 
-def sync(store, root, load_clip=None):
+def sync(store, root, load_clip=None, load_reader=None, progress=None):
     root = Path(root).resolve()
     # without this a typo or an unplugged drive looks like "everything was deleted"
     if not root.is_dir():
@@ -51,7 +51,10 @@ def sync(store, root, load_clip=None):
 
     if load_clip is None and images.available():
         load_clip = images.Clip
+    if load_reader is None and ocr.available():
+        load_reader = ocr.Reader
     clip = None
+    reader = None
     waiting = []  # images go through the gpu in batches
 
     known = store.files()
@@ -59,17 +62,21 @@ def sync(store, root, load_clip=None):
     count = Counter()
 
     def save_images():
-        vectors = clip.embed_images([prepared for _, prepared in waiting])
-        for (file, _), vector in zip(waiting, vectors, strict=True):
-            store.save(*file, vectors=[(None, vector.tobytes())])
+        vectors = clip.embed_images([prepared for _, prepared, _ in waiting])
+        for (file, _, chunks), vector in zip(waiting, vectors, strict=True):
+            store.save(*file, chunks, [(None, vector.tobytes())], unread=load_reader is None)
             count["updated" if file[0] in known else "added"] += 1
         waiting.clear()
 
     for path in find_files(root):
         key = str(path)
         found.add(key)
+        if progress:
+            progress(len(found), path)
         suffix = path.suffix.lower()
         old = known.get(key)
+        # ocr was installed after this one was synced
+        again = old and old["unread"] and load_reader
         if suffix in images.IMAGES and load_clip is None:
             count["images skipped"] += 1
             continue
@@ -79,7 +86,8 @@ def sync(store, root, load_clip=None):
 
         try:
             stat = path.stat()
-            if old and (old["mtime"], old["size"]) == (stat.st_mtime_ns, stat.st_size):
+            same = old and (old["mtime"], old["size"]) == (stat.st_mtime_ns, stat.st_size)
+            if same and not again:
                 count["unchanged"] += 1
                 continue
             if suffix in video.VIDEOS:
@@ -94,7 +102,7 @@ def sync(store, root, load_clip=None):
             count["failed"] += 1
             continue
 
-        if old and old["hash"] == digest:
+        if old and old["hash"] == digest and not again:
             store.touch(key, stat.st_mtime_ns, stat.st_size)
             count["unchanged"] += 1
             continue
@@ -103,7 +111,12 @@ def sync(store, root, load_clip=None):
         try:
             if suffix in images.IMAGES:
                 clip = clip or load_clip()
-                waiting.append((file, clip.prepare(data)))
+                prepared = clip.prepare(data)
+                chunks = []
+                if load_reader:
+                    reader = reader or load_reader()
+                    chunks = split(reader.read(images.open_image(data, 1500)))
+                waiting.append((file, prepared, chunks))
                 if len(waiting) == images.BATCH:
                     save_images()
                 continue
@@ -112,16 +125,18 @@ def sync(store, root, load_clip=None):
                 store.save(*file, vectors=embed_video(clip, path))
                 count["updated" if old else "added"] += 1
                 continue
-            chunks = extract(suffix, data)
+            chunks, blank = extract(suffix, data)
+            if blank and load_reader:
+                reader = reader or load_reader()
+                chunks += read_scans(data, blank, reader)
         except Unreadable:
             # whatever we had for it is out of date now
             store.remove(key)
             count["unreadable"] += 1
             continue
 
-        store.save(*file, chunks)
+        store.save(*file, chunks, unread=bool(blank) and load_reader is None)
         if suffix == ".pdf" and not chunks:
-            # most likely a scan, needs ocr
             count["without text"] += 1
         count["updated" if old else "added"] += 1
 

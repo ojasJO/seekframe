@@ -15,10 +15,14 @@ from pathlib import Path
 
 import numpy as np
 
+from seekframe import ocr
 from seekframe.images import MARGIN, Clip
 from seekframe.search import LOWEST, search
 from seekframe.store import Store
 from seekframe.sync import sync
+
+# only testing the picture part, and reading 5,000 photos for text takes a while
+ocr.available = lambda: False
 
 root = Path(sys.argv[1]).resolve()
 db = root / "bench.db"

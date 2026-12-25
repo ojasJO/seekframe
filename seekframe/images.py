@@ -14,6 +14,19 @@ def available():
     return find_spec("open_clip") is not None
 
 
+def open_image(data, size):
+    """Big jpegs are opened smaller, but not smaller than size, because that's a lot faster."""
+    from PIL import Image, ImageOps
+
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            image.draft("RGB", (size, size))
+            # phones store photos sideways and add a "rotate me" tag
+            return ImageOps.exif_transpose(image).convert("RGB")
+    except Exception as e:
+        raise Unreadable(e) from e
+
+
 class Clip:
     """Turns images and text into vectors that can be compared with each other."""
 
@@ -41,16 +54,8 @@ class Clip:
             return hf_hub_download(*MODEL)
 
     def prepare(self, data):
-        from PIL import Image, ImageOps
-
-        try:
-            with Image.open(io.BytesIO(data)) as image:
-                # clip only sees 224x224, so don't decode big jpegs at full size
-                image.draft("RGB", (448, 448))
-                # phones store photos sideways and add a "rotate me" tag
-                return self.preprocess(ImageOps.exif_transpose(image).convert("RGB"))
-        except Exception as e:
-            raise Unreadable(e) from e
+        # clip only sees 224x224, so there's no point in more than this
+        return self.preprocess(open_image(data, 448))
 
     def prepare_frame(self, frame):
         from PIL import Image

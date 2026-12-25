@@ -19,7 +19,8 @@ def show_text(file):
         if hit["page"]:
             where = f"page {hit['page']}"
         elif hit["line"]:
-            where = f"line {hit['line']}"
+            picture = Path(file["path"]).suffix.lower() in images.IMAGES
+            where = "in the picture" if picture else f"line {hit['line']}"
         else:
             where = "name"
         preview = hit["preview"].replace(MARK[0], "[").replace(MARK[1], "]")
@@ -35,11 +36,20 @@ def show_looks(file):
         print(f"    looks like it{at} ({score:.2f})")
 
 
+def show_progress(n, path):
+    # only the start of a long name, so the line doesn't wrap
+    print(f"\r{n} {path.name[:50]:<50}", end="", file=sys.stderr, flush=True)
+
+
 def run_sync(store, folder):
+    # not when the output goes to a file
+    watching = sys.stderr.isatty()
     try:
-        count = sync(store, folder)
+        count = sync(store, folder, progress=show_progress if watching else None)
     except NotADirectoryError as e:
         sys.exit(f"not a folder: {e}")
+    if watching:
+        print("\r" + " " * 70 + "\r", end="", file=sys.stderr)
     print(", ".join(f"{n} {what}" for what, n in count.items()) or "nothing to index")
     if count["images skipped"] or count["videos skipped"]:
         print("image search isn't installed, see the README")

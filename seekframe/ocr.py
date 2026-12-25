@@ -1,0 +1,33 @@
+from importlib.util import find_spec
+
+
+def available():
+    # it can run without torch too, but that took 3s a page instead of under 1
+    return find_spec("rapidocr") is not None and find_spec("torch") is not None
+
+
+class Reader:
+    """Reads the text in pictures. Downloads its model (about 30 MB) the first time."""
+
+    def __init__(self):
+        import torch
+        from rapidocr import EngineType, RapidOCR
+
+        self.engine = RapidOCR(
+            params={
+                "Global.log_level": "error",
+                "Det.engine_type": EngineType.TORCH,
+                "Rec.engine_type": EngineType.TORCH,
+                "EngineConfig.torch.use_cuda": torch.cuda.is_available(),
+                "Rec.rec_batch_num": 16,
+            }
+        )
+
+    def read(self, image):
+        """Takes a PIL image, returns its lines of text joined together."""
+        import numpy as np
+
+        bgr = np.asarray(image.convert("RGB"))[:, :, ::-1]
+        # cls is for upside down text, not worth the time
+        lines = self.engine(bgr, use_cls=False).txts
+        return "\n".join(lines or ())
