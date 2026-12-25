@@ -49,8 +49,16 @@ def test_unrelated_pictures_are_left_out(store):
 
 def test_position_counts_not_score():
     text = [{"path": "a"}, {"path": "b"}]
-    looks = [{"path": "c"}, {"path": "b"}]
+    looks = [{"path": "c", "hits": [(0.35, None)]}, {"path": "b", "hits": [(0.31, None)]}]
     assert paths(fuse(text, looks)) == ["b", "a", "c"]
+
+
+def test_weak_pictures_dont_beat_the_exact_words():
+    text = [{"path": name} for name in "abcdef"]
+    assert paths(fuse(text, [{"path": "x", "hits": [(0.31, None)]}])) == list("axbcdef")
+    assert paths(fuse(text, [{"path": "x", "hits": [(0.265, None)]}])) == list("abcdxef")
+    # still first when nothing else matches
+    assert paths(fuse([], [{"path": "x", "hits": [(0.23, None)]}])) == ["x"]
 
 
 def test_file_names_are_searchable(store):

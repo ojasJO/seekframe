@@ -73,7 +73,8 @@ pictures are missed.
 
 Text is ranked by SQLite's BM25, pictures and videos by CLIP. Those scores can't be
 compared, so the two lists are merged by position instead (reciprocal rank fusion). A file
-in both lists, like a photo of a cat called `cat.jpg`, gets points from both.
+in both lists, like a photo of a cat called `cat.jpg`, gets points from both. Pictures that
+only vaguely match are moved down a few places, so they don't end up above the exact words.
 
 ## How well it works
 
