@@ -53,6 +53,8 @@
   .frame:hover img { outline: 2px solid var(--accent); }
   .frame span { font-variant-numeric: tabular-nums; }
   .frame small { color: var(--soft); font-size: 13px; margin-left: 6px; }
+  .fixed { color: var(--soft); }
+  .fixed b { color: var(--ink); }
   .note { padding: 48px 0; color: var(--soft); max-width: 60ch; }
   .note strong { display: block; color: var(--ink); font-size: 18px; font-weight: 600; }
   code { font-family: "Cascadia Mono", Consolas, monospace; font-size: .92em; }
@@ -198,10 +200,13 @@ async function search() {
   try {
     const answer = await fetch(`/api/search?${new URLSearchParams({q, only})}`, {signal: mine.signal});
     if (!answer.ok) throw new Error(answer.status);
-    const {results, empty_index, ms} = await answer.json();
+    const {results, fixed, empty_index, ms} = await answer.json();
     clearTimeout(slow);
     status.textContent = results.length ? `${results.length} ${results.length === 1 ? "file" : "files"}, ${ms} ms` : "";
-    if (results.length) list.replaceChildren(...results.map(item));
+    if (results.length) {
+      list.replaceChildren(...results.map(item));
+      if (fixed) list.prepend(el("li", {className: "fixed"}, `Nothing says "${q.trim()}". Showing text for `, el("b", {}, fixed)));
+    }
     else if (empty_index) note("Nothing is indexed yet", "Run ", el("code", {}, "seekframe sync path/to/folder"), " and search again.");
     else note("No matches", "Try fewer words, or describe what the picture shows.");
   } catch (e) {

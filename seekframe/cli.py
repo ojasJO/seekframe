@@ -62,7 +62,7 @@ def run_search(store, args):
         sys.exit("image search isn't installed, see the README")
 
     # loading clip takes a few seconds, so skip it when there's nothing for it to do
-    clip = None
+    clip = fixed = None
     if not args.text and images.available() and store.has_vectors():
         clip = images.Clip()
 
@@ -70,8 +70,10 @@ def run_search(store, args):
         found = images.search_images(store, clip, args.query, args.n) if clip else []
         files = [{"path": f["path"], "looks": f} for f in found]
     else:
-        files = search(store, args.query, clip, args.n)
+        files, fixed = search(store, args.query, clip, args.n)
 
+    if fixed:
+        print(f"nothing says {args.query!r}, searched for {fixed!r}")
     for file in files:
         print(file["path"])
         if "text" in file:

@@ -45,6 +45,8 @@ class Store:
                 self.db.execute(f"DROP TABLE IF EXISTS {table}")
             self.db.executescript(SCHEMA)
             self.db.execute(f"PRAGMA user_version = {VERSION}")
+        # every word in the index. it's only a view on the search table, nothing gets stored
+        self.db.execute("CREATE VIRTUAL TABLE temp.words USING fts5vocab(main, chunks, row)")
 
     def close(self):
         self.db.close()
@@ -116,6 +118,19 @@ class Store:
         return self.db.execute(
             "SELECT files.path, second, vector FROM vectors JOIN files ON files.id = file_id"
         ).fetchall()
+
+    def has_word(self, word):
+        return self.db.execute(
+            "SELECT 1 FROM chunks WHERE chunks MATCH ? LIMIT 1", (f'"{word}"',)
+        ).fetchone() is not None
+
+    def words(self, letter, shortest, longest):
+        """Words that start with a letter, and how many chunks they're in."""
+        return self.db.execute(
+            "SELECT term, doc FROM temp.words "
+            "WHERE term >= ? AND term < ? AND length(term) BETWEEN ? AND ?",
+            (letter, chr(ord(letter) + 1), shortest, longest),
+        )
 
     def search(self, query, limit=10, per_file=3):
         """Best files first, each with its best few matches."""

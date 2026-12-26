@@ -85,6 +85,13 @@ This uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper) with the s
 roughly a tenth of the video's length. If you synced videos before installing it, just sync
 again. If a video has more than one audio track, only the first is used.
 
+## Typos
+
+If nothing matches, words that aren't in any of your files are swapped for the closest ones
+that are, so `nueral netwrok` finds "neural network". It tells you when it does that. Words
+of 4 to 7 letters can have one mistake and longer ones two, but the first letter has to be
+right. If a file has the same typo you made, you get that file.
+
 ## How the ranking works
 
 Text is ranked by SQLite's BM25, pictures and videos by CLIP. Those scores can't be
@@ -123,7 +130,7 @@ less from a bad scan or handwriting. `bench/ocr.py` does the same with your own 
 - [x] PDFs, with page numbers
 - [x] text in scanned PDFs and pictures
 - [ ] text in pictures on a page that also has normal text
-- [ ] typo tolerant search
+- [x] typo tolerant search
 - [x] images, searched by what's in them
 - [x] videos, with timestamps
 - [x] what's said in videos
@@ -142,6 +149,7 @@ seekframe/images.py   turns images into vectors and compares them
 seekframe/video.py    picks frames out of videos
 seekframe/speech.py   writes down what's said in videos
 seekframe/search.py   merges text and picture results
+seekframe/typos.py    finds the closest words when there's no match
 seekframe/sync.py     works out what changed in a folder
 seekframe/server.py   the api behind the web page
 seekframe/web/        the page itself

@@ -83,3 +83,9 @@ def test_other_hosts_are_refused(client):
 def test_empty_index(tmp_path):
     client = TestClient(create_app(tmp_path / "new.db", FakeClip), base_url="http://localhost")
     assert client.get("/api/search", params={"q": "x"}).json()["empty_index"]
+
+
+def test_typo(client):
+    answer = client.get("/api/search", params={"q": "piant", "only": "text"}).json()
+    assert (answer["results"][0]["name"], answer["fixed"]) == ("notes.txt", "paint")
+    assert client.get("/api/search", params={"q": "paint", "only": "text"}).json()["fixed"] is None

@@ -70,7 +70,7 @@ sample = random.Random(0).sample(range(len(captions)), 300)
 for i in sample:
     text, right = captions[i]
     start = time.perf_counter()
-    found = search(store, text, clip, 10)
+    found, _ = search(store, text, clip, 10)
     times.append((time.perf_counter() - start) * 1000)
     hit = any(f["path"] == rows[right]["path"] for f in found)
     agree += hit == (ranks[i] <= 10 and shown[i])

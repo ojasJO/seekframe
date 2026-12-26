@@ -72,18 +72,19 @@ def create_app(db, load_clip=None, warm_up=False):
     ):
         start = perf_counter()
         with closing(Store(db)) as store:
-            clip = None
+            clip = fixed = None
             if only != "text" and load_clip and q.strip() and store.has_vectors():
                 clip = get_clip()
             if only == "images":
                 found = images.search_images(store, clip, q, n) if clip else []
                 files = [{"path": f["path"], "looks": f} for f in found]
             else:
-                files = search(store, q, clip, n)
+                files, fixed = search(store, q, clip, n)
             results = [describe(store, f) for f in files]
             empty = store.is_empty()
         return {
             "results": results,
+            "fixed": fixed,
             "empty_index": empty,
             "ms": round(1000 * (perf_counter() - start)),
         }
