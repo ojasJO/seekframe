@@ -10,7 +10,7 @@ you where to look: the page for a PDF, or the line for a text file.
 It handles text files, PDFs (scanned ones too), images and videos. A video result takes
 you to the right second. One search covers all of it.
 
-![Searching for neural network finds pages in a PDF and moments in a video](docs/screenshot.jpg)
+![Searching for "memroy simulaton" fixes the spelling and finds moments in a video, lines in a text file and a page in a PDF](docs/screenshot.jpg)
 
 ## Run it
 
