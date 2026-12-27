@@ -25,6 +25,12 @@ CREATE TABLE IF NOT EXISTS vectors (
     vector BLOB NOT NULL
 );
 CREATE INDEX IF NOT EXISTS vectors_file ON vectors (file_id);
+CREATE TABLE IF NOT EXISTS passages (
+    chunk_id INTEGER NOT NULL,
+    start INTEGER NOT NULL,
+    vector BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS passages_chunk ON passages (chunk_id);
 """
 
 
@@ -41,10 +47,10 @@ class Store:
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
         if self.db.execute("PRAGMA user_version").fetchone()[0] != VERSION:
-            for table in ("files", "chunks", "vectors"):
+            for table in ("files", "chunks", "vectors", "passages"):
                 self.db.execute(f"DROP TABLE IF EXISTS {table}")
-            self.db.executescript(SCHEMA)
             self.db.execute(f"PRAGMA user_version = {VERSION}")
+        self.db.executescript(SCHEMA)
         # every word in the index. it's only a view on the search table, nothing gets stored
         self.db.execute("CREATE VIRTUAL TABLE temp.words USING fts5vocab(main, chunks, row)")
 
@@ -104,10 +110,9 @@ class Store:
         file_id = self.id_of(path)
         if file_id is None:
             return
-        self.db.execute(
-            "DELETE FROM chunks WHERE rowid >= ? AND rowid < ?",
-            (first_chunk(file_id), first_chunk(file_id + 1)),
-        )
+        chunks = (first_chunk(file_id), first_chunk(file_id + 1))
+        self.db.execute("DELETE FROM chunks WHERE rowid >= ? AND rowid < ?", chunks)
+        self.db.execute("DELETE FROM passages WHERE chunk_id >= ? AND chunk_id < ?", chunks)
         self.db.execute("DELETE FROM vectors WHERE file_id = ?", (file_id,))
         self.db.execute("DELETE FROM files WHERE id = ?", (file_id,))
 
@@ -118,6 +123,34 @@ class Store:
         return self.db.execute(
             "SELECT files.path, second, vector FROM vectors JOIN files ON files.id = file_id"
         ).fetchall()
+
+    def without_meaning(self):
+        """Files that have text but no passages: their path and the (id, text) of each chunk."""
+        files = self.db.execute(
+            "SELECT id, path FROM files WHERE NOT EXISTS (SELECT 1 FROM passages "
+            "WHERE chunk_id >= id << 32 AND chunk_id < (id + 1) << 32)"
+        ).fetchall()
+        for file_id, path in files:
+            # the first one is just the name
+            chunks = self.db.execute(
+                "SELECT rowid, text FROM chunks WHERE rowid > ? AND rowid < ?",
+                (first_chunk(file_id), first_chunk(file_id + 1)),
+            ).fetchall()
+            if chunks:
+                yield Path(path), chunks
+
+    def save_meaning(self, passages):
+        with self.db:
+            self.db.executemany("INSERT INTO passages VALUES (?, ?, ?)", passages)
+
+    def has_meaning(self):
+        return self.db.execute("SELECT 1 FROM passages LIMIT 1").fetchone() is not None
+
+    def meaning(self):
+        return self.db.execute("SELECT chunk_id, start, vector FROM passages").fetchall()
+
+    def chunk(self, chunk_id):
+        return self.db.execute("SELECT * FROM chunks WHERE rowid = ?", (chunk_id,)).fetchone()
 
     def has_word(self, word):
         return self.db.execute(

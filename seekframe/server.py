@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 
-from . import images, video
+from . import images, meaning, video
 from .extract import TEXT
 from .search import search
 from .store import Store
@@ -27,7 +27,7 @@ def kind_of(path):
     return "pdf" if suffix == ".pdf" else "text"
 
 
-def create_app(db, load_clip=None, warm_up=False):
+def create_app(db, load_clip=None, load_meaning=None, warm_up=False):
     # fastapi can send monitoring data somewhere if an env var says so, not with private files
     app = FastAPI(title="seekframe", telemetry={"auto_configure": False})
     # stops other websites from reaching this through a fake domain name
@@ -35,22 +35,29 @@ def create_app(db, load_clip=None, warm_up=False):
 
     if load_clip is None and images.available():
         load_clip = images.Clip
+    if load_meaning is None and meaning.available():
+        load_meaning = meaning.Meaning
     lock = threading.Lock()
-    loaded = []
+    loaded = {}
 
-    def get_clip():
+    def get(load):
         # one at a time, or two quick searches would both load the model
         with lock:
-            if not loaded:
-                loaded.append(load_clip())
-            return loaded[0]
+            if load not in loaded:
+                loaded[load] = load()
+            return loaded[load]
 
-    if warm_up and load_clip:
+    def needed(store):
+        return (
+            load_clip if load_clip and store.has_vectors() else None,
+            load_meaning if load_meaning and store.has_meaning() else None,
+        )
+
+    if warm_up:
         with closing(Store(db)) as store:
-            needed = store.has_vectors()
-        if needed:
-            # so the first search doesn't have to wait for it
-            threading.Thread(target=get_clip, daemon=True).start()
+            models = [load for load in needed(store) if load]
+        # so the first search doesn't have to wait for them
+        threading.Thread(target=lambda: [get(load) for load in models], daemon=True).start()
 
     def find(file_id):
         # only files that were synced can be opened, never a path from the url
@@ -72,14 +79,17 @@ def create_app(db, load_clip=None, warm_up=False):
     ):
         start = perf_counter()
         with closing(Store(db)) as store:
-            clip = fixed = None
-            if only != "text" and load_clip and q.strip() and store.has_vectors():
-                clip = get_clip()
+            clip = model = fixed = None
+            if only != "text" and q.strip():
+                need_clip, need_meaning = needed(store)
+                clip = need_clip and get(need_clip)
+                if only == "all":
+                    model = need_meaning and get(need_meaning)
             if only == "images":
                 found = images.search_images(store, clip, q, n) if clip else []
                 files = [{"path": f["path"], "looks": f} for f in found]
             else:
-                files, fixed = search(store, q, clip, n)
+                files, fixed = search(store, q, clip, n, model)
             results = [describe(store, f) for f in files]
             empty = store.is_empty()
         return {
@@ -131,12 +141,14 @@ def create_app(db, load_clip=None, warm_up=False):
 def describe(store, file):
     path = Path(file["path"])
     text = file.get("text", {"hits": [], "total": 0})
+    place = ("page", "line", "second", "preview")
     return {
         "id": store.id_of(file["path"]),
         "name": path.name,
         "folder": str(path.parent),
         "kind": kind_of(path),
-        "text": [{k: h[k] for k in ("page", "line", "second", "preview")} for h in text["hits"]],
+        "text": [{k: h[k] for k in place} for h in text["hits"]],
+        "means": [{k: h[k] for k in place} for h in file.get("means", {"hits": []})["hits"]],
         "more": text["total"] - len(text["hits"]),
         "looks": [
             {"score": round(score, 3), "second": second}

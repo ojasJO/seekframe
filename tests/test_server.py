@@ -4,6 +4,7 @@ import pytest
 from fake import FakeClip
 from fastapi.testclient import TestClient
 from PIL import Image
+from test_meaning import FakeMeaning
 from test_video import film
 
 from seekframe.server import create_app
@@ -89,3 +90,14 @@ def test_typo(client):
     answer = client.get("/api/search", params={"q": "piant", "only": "text"}).json()
     assert (answer["results"][0]["name"], answer["fixed"]) == ("notes.txt", "paint")
     assert client.get("/api/search", params={"q": "paint", "only": "text"}).json()["fixed"] is None
+
+
+def test_question(tmp_path):
+    db = tmp_path / "index.db"
+    (tmp_path / "bio.txt").write_text("photosynthesis")
+    with closing(Store(db)) as store:
+        sync(store, tmp_path, load_meaning=FakeMeaning)
+    client = TestClient(create_app(db, load_meaning=FakeMeaning), base_url="http://localhost")
+    (file,) = find(client, "what does sunlight do")
+    assert (file["text"], file["means"][0]["line"]) == ([], 1)
+    assert find(client, "what does sunlight do", only="text") == []

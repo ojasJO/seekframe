@@ -1,4 +1,5 @@
 from .images import MARGIN, search_images
+from .meaning import add_previews, search_meaning
 from .typos import fix
 
 # measured on a small set of photos: things that were there scored 0.22 and up,
@@ -17,8 +18,12 @@ GOOD = 0.30
 # and just not in any file, then a good picture should come first
 GUESS = 3
 
+# the same for text that's about the right thing but doesn't have the words. more than this
+# hides answers to questions behind vague pictures, less hides photos
+MEANT = 2
 
-def search(store, query, clip=None, limit=10):
+
+def search(store, query, clip=None, limit=10, meaning=None):
     """One ranked list over everything. Without clip it's just the text part.
 
     Also returns the fixed query if there was a typo in it, otherwise None.
@@ -30,7 +35,16 @@ def search(store, query, clip=None, limit=10):
         fixed, text = fix(store, query, depth) or (None, [])
     # clip gets what was typed, it knows words that aren't in any file
     looks = visual(store, query, clip, depth) if clip else []
-    return fuse(text, looks, GUESS if fixed else 0)[:limit], fixed
+    means = search_meaning(store, meaning, query, depth) if meaning else []
+    files = fuse(text, looks, GUESS if fixed else 0, means)[:limit]
+
+    for file in files:
+        if "text" in file and "means" in file:
+            shown = {h["id"] for h in file["text"]["hits"]}
+            file["means"]["hits"] = [h for h in file["means"]["hits"] if h["id"] not in shown]
+    if meaning:
+        add_previews(store, meaning, query, [f["means"] for f in files if "means" in f])
+    return files, fixed
 
 
 def visual(store, query, clip, depth):
@@ -41,20 +55,28 @@ def visual(store, query, clip, depth):
     return [f for f in files if f["hits"][0][0] >= cutoff]
 
 
-def fuse(text, looks, text_penalty=0):
+def fuse(text, looks, text_penalty=0, means=()):
     """Merges by position, because bm25 and clip scores aren't on the same scale.
 
     Weak pictures count as if they were a few places further down.
     """
     files = {}
-    for kind, results in (("text", text), ("looks", looks)):
+    for kind, results in (("text", text), ("looks", looks), ("means", means)):
         for rank, result in enumerate(results, start=1):
-            file = files.setdefault(result["path"], {"path": result["path"], "score": 0})
+            file = files.setdefault(result["path"], {"path": result["path"], "points": {}})
             if kind == "text":
                 rank += text_penalty
+            elif kind == "means":
+                rank += MEANT
             else:
                 rank += max(0, GOOD - result["hits"][0][0]) * 100
-            file["score"] += 1 / (K + rank)
+            file["points"][kind] = 1 / (K + rank)
             file[kind] = result
+    for file in files.values():
+        points = file.pop("points")
+        # not added to the rest, it's the same text again. otherwise a book that mentions a
+        # dog ends up above photos of dogs
+        both = points.get("text", 0) + points.get("looks", 0)
+        file["score"] = max(both, points.get("means", 0))
     # sort is stable, so on a tie the exact words win over the picture
     return sorted(files.values(), key=lambda f: -f["score"])

@@ -2,7 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import images
+from . import images, meaning
 from .search import search
 from .store import MARK, Store
 from .sync import sync
@@ -14,22 +14,29 @@ def clock(second):
     return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
 
 
+def where(file, hit):
+    if hit["page"]:
+        return f"page {hit['page']}"
+    if hit["second"] is not None:
+        return f"said at {clock(hit['second'])}"
+    if hit["line"]:
+        picture = Path(file["path"]).suffix.lower() in images.IMAGES
+        return "in the picture" if picture else f"line {hit['line']}"
+    return "name"
+
+
 def show_text(file):
     for hit in file["hits"]:
-        if hit["page"]:
-            where = f"page {hit['page']}"
-        elif hit["second"] is not None:
-            where = f"said at {clock(hit['second'])}"
-        elif hit["line"]:
-            picture = Path(file["path"]).suffix.lower() in images.IMAGES
-            where = "in the picture" if picture else f"line {hit['line']}"
-        else:
-            where = "name"
         preview = hit["preview"].replace(MARK[0], "[").replace(MARK[1], "]")
-        print(f"    {where}: " + " ".join(preview.split()))
+        print(f"    {where(file, hit)}: " + " ".join(preview.split()))
     more = file["total"] - len(file["hits"])
     if more:
         print(f"    and {more} more")
+
+
+def show_means(file):
+    for hit in file["hits"]:
+        print(f"    about this, {where(file, hit)}: " + " ".join(hit["preview"].split()))
 
 
 def show_looks(file):
@@ -65,12 +72,15 @@ def run_search(store, args):
     clip = fixed = None
     if not args.text and images.available() and store.has_vectors():
         clip = images.Clip()
+    model = None
+    if not args.text and not args.images and meaning.available() and store.has_meaning():
+        model = meaning.Meaning()
 
     if args.images:
         found = images.search_images(store, clip, args.query, args.n) if clip else []
         files = [{"path": f["path"], "looks": f} for f in found]
     else:
-        files, fixed = search(store, args.query, clip, args.n)
+        files, fixed = search(store, args.query, clip, args.n, model)
 
     if fixed:
         print(f"nothing says {args.query!r}, searched for {fixed!r}")
@@ -78,6 +88,8 @@ def run_search(store, args):
         print(file["path"])
         if "text" in file:
             show_text(file["text"])
+        if "means" in file:
+            show_means(file["means"])
         if "looks" in file:
             show_looks(file["looks"])
     if not files:

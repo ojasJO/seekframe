@@ -3,7 +3,7 @@ import os
 from collections import Counter
 from pathlib import Path
 
-from . import images, ocr, speech, video
+from . import images, meaning, ocr, speech, video
 from .extract import SUPPORTED, Unreadable, extract, read_scans, split
 
 SKIP = {".git", ".venv", "venv", "node_modules", "__pycache__"}
@@ -43,7 +43,15 @@ def embed_video(clip, path):
     return list(zip(seconds, vectors, strict=True))
 
 
-def sync(store, root, load_clip=None, load_reader=None, load_listener=None, progress=None):
+def sync(
+    store,
+    root,
+    load_clip=None,
+    load_reader=None,
+    load_listener=None,
+    load_meaning=None,
+    progress=None,
+):
     root = Path(root).resolve()
     # without this a typo or an unplugged drive looks like "everything was deleted"
     if not root.is_dir():
@@ -156,4 +164,6 @@ def sync(store, root, load_clip=None, load_reader=None, load_listener=None, prog
             store.remove(key)
             count["removed"] += 1
 
+    # works from the text in the index, so the files don't have to be read again for it
+    meaning.add_meaning(store, load_meaning, progress)
     return count

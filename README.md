@@ -84,6 +84,21 @@ This uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper) with the s
 roughly a tenth of the video's length. If you synced videos before installing it, just sync
 again. If a video has more than one audio track, only the first is used.
 
+## Asking questions
+
+```
+pip install -e ".[meaning]"
+seekframe sync path/to/notes
+seekframe search "how plants make their own food from sunlight"
+```
+
+This finds text that's about the same thing, even if it never uses your words. Those results
+say "about this". It uses [bge-small](https://huggingface.co/BAAI/bge-small-en-v1.5)
+(134 MB, downloaded the first time) on your computer, and only understands English.
+
+The next sync adds it to what's already indexed without reading the files again. That took
+2 minutes for 1,100 files on an RTX 5050. The "Words" option and `--text` leave it out.
+
 ## Typos
 
 If nothing matches, words that aren't in any of your files are swapped for the closest ones
@@ -97,6 +112,9 @@ Text is ranked by SQLite's BM25, pictures and videos by CLIP. Those scores can't
 compared, so the two lists are merged by position instead (reciprocal rank fusion). A file
 in both lists, like a photo of a cat called `cat.jpg`, gets points from both. Pictures that
 only vaguely match are moved down a few places, so they don't end up above the exact words.
+
+Text that's only about the same thing starts two places down, and doesn't add to a file that
+already has the words. When it did, books that mention a dog came up above photos of dogs.
 
 ## How well it works
 
@@ -120,6 +138,17 @@ For reading text, I turned 38 PDF pages that already have text into pictures and
 back. It found 99.2% of the 7,205 words, at 0.44s per page. Those are clean pages, so expect
 less from a bad scan or handwriting. `bench/ocr.py` does the same with your own PDFs.
 
+For questions, I wrote 50 in everyday words about things in my own files (school papers, CAT
+books, course PDFs, videos) and checked if the result has the proper term for it, like
+"photosynthesis":
+
+| | first | top 3 | top 10 |
+|---|---|---|---|
+| exact words only | 3 | 3 | 3 |
+| with meaning | 19 | 30 | 40 |
+
+It's a small test, and I picked the settings using the same questions, so expect a bit less.
+
 ## Where it's at
 
 - [x] text, markdown and code files
@@ -130,6 +159,7 @@ less from a bad scan or handwriting. `bench/ocr.py` does the same with your own 
 - [x] text in scanned PDFs and pictures
 - [ ] text in pictures on a page that also has normal text
 - [x] typo tolerant search
+- [x] questions, by meaning instead of exact words
 - [x] images, searched by what's in them
 - [x] videos, with timestamps
 - [x] what's said in videos
@@ -148,6 +178,7 @@ seekframe/images.py   turns images into vectors and compares them
 seekframe/video.py    picks frames out of videos
 seekframe/speech.py   writes down what's said in videos
 seekframe/search.py   merges text and picture results
+seekframe/meaning.py  finds text about the same thing
 seekframe/typos.py    finds the closest words when there's no match
 seekframe/sync.py     works out what changed in a folder
 seekframe/server.py   the api behind the web page

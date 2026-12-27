@@ -44,6 +44,7 @@
   .hit { display: grid; grid-template-columns: 76px 1fr; gap: 12px; margin-top: 8px; }
   .hit > :first-child { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--soft); padding-top: 1px; }
   .hit button { font: inherit; font-size: 14px; background: none; border: 0; padding: 0; text-align: left; text-decoration: underline; cursor: pointer; }
+  .hit small { color: var(--soft); font-size: 13px; }
   .hit p { margin: 0; overflow-wrap: anywhere; }
   mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
   .more { color: var(--soft); font-size: 14px; margin: 8px 0 0; }
@@ -76,7 +77,7 @@
   <form class="wrap" role="search">
     <h1>seekframe</h1>
     <input type="search" name="q" aria-label="Search your files" autocomplete="off" autofocus
-           placeholder="A word, or what the picture shows">
+           placeholder="A word, a question, or what the picture shows">
     <div class="under">
       <fieldset aria-label="Search in">
         <label><input type="radio" name="only" value="all" checked>Everything</label>
@@ -172,11 +173,17 @@ function item(file) {
     el("div", {className: "folder"}, file.folder));
   if (file.kind === "image" || file.kind === "video") {
     // nothing looks like it, so show the moment where it's said
-    const said = file.text.find(hit => hit.second !== null);
+    const said = [...file.text, ...file.means].find(hit => hit.second !== null);
     const looks = file.looks.length ? file.looks : [said];
     li.append(el("div", {className: "frames"}, ...looks.map(l => frame(file, l))));
   }
   li.append(...file.text.map(hit => textHit(file, hit)));
+  // no words are marked in these, so say why they're here
+  li.append(...file.means.map(hit => {
+    const row = textHit(file, hit);
+    row.querySelector("p").prepend(el("small", {}, "about this "));
+    return row;
+  }));
   if (file.more) li.append(el("p", {className: "more"}, `and ${file.more} more in this file`));
   return li;
 }
@@ -195,8 +202,8 @@ async function search() {
     return;
   }
   const mine = current = new AbortController();
-  // the first picture search has to load the model
-  const slow = setTimeout(() => status.textContent = "Loading the picture model...", 600);
+  // the first search has to load the models
+  const slow = setTimeout(() => status.textContent = "Loading the models...", 600);
   try {
     const answer = await fetch(`/api/search?${new URLSearchParams({q, only})}`, {signal: mine.signal});
     if (!answer.ok) throw new Error(answer.status);
