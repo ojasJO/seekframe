@@ -5,8 +5,7 @@
 **Search inside your files, not just their names.**
 
 Point it at a folder, then search. Results are grouped by file, best match first, and tell
-you roughly where to look: the page for a PDF, or the start of the matching 20 line
-block for a text file.
+you where to look: the page for a PDF, or the line for a text file.
 
 It handles text files, PDFs (scanned ones too), images and videos. A video result takes
 you to the right second. One search covers all of it.
@@ -126,7 +125,7 @@ less from a bad scan or handwriting. `bench/ocr.py` does the same with your own 
 - [x] text, markdown and code files
 - [x] incremental sync (new, edited, deleted)
 - [x] keyword search, grouped by file
-- [ ] exact line numbers, not just the block
+- [x] exact line numbers
 - [x] PDFs, with page numbers
 - [x] text in scanned PDFs and pictures
 - [ ] text in pictures on a page that also has normal text

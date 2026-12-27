@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from seekframe.store import Store
+from seekframe.store import MARK, Store
 from seekframe.sync import sync
 
 
@@ -41,7 +41,21 @@ def test_same_content_new_mtime(store, tmp_path):
 def test_line_numbers(store, tmp_path):
     (tmp_path / "long.txt").write_text("filler\n" * 45 + "needle\n")
     sync(store, tmp_path)
-    assert store.search("needle")[0]["hits"][0]["line"] == 41
+    assert store.search("needle")[0]["hits"][0]["line"] == 46
+
+
+def test_line_is_the_one_in_the_preview(store, tmp_path):
+    (tmp_path / "a.md").write_text("cats\n" + "\n" * 5 + "filler " * 40 + "\n\nblack cats\r\ncats")
+    sync(store, tmp_path)
+    hit = store.search("black cats")[0]["hits"][0]
+    assert (hit["line"], hit["preview"].count(MARK[0])) == (9, 3)
+
+
+def test_lines_are_counted_like_an_editor(store, tmp_path):
+    # python also splits on these, editors don't
+    (tmp_path / "a.txt").write_bytes("one\ftwo\u2028three\x85four\r\nneedle".encode())
+    sync(store, tmp_path)
+    assert store.search("needle")[0]["hits"][0]["line"] == 2
 
 
 def test_missing_folder_keeps_index(store, tmp_path):

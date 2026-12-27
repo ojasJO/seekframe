@@ -159,6 +159,8 @@ class Store:
         for file in results:
             for hit in file["hits"]:
                 hit["preview"] = self._preview(words, hit["id"])
+                if hit["line"]:
+                    hit["line"] += self._lines_down(words, hit["id"], hit["preview"])
         return results
 
     def _preview(self, words, chunk_id):
@@ -168,3 +170,12 @@ class Store:
             "WHERE chunks MATCH ? AND rowid = ?",
             (*MARK, words, chunk_id),
         ).fetchone()[0]
+
+    def _lines_down(self, words, chunk_id, preview):
+        """How far into the chunk the first marked word of the preview is."""
+        text = self.db.execute(
+            "SELECT highlight(chunks, 0, ?, ?) FROM chunks WHERE chunks MATCH ? AND rowid = ?",
+            (*MARK, words, chunk_id),
+        ).fetchone()[0]
+        marked = preview[preview.index(MARK[0]) : preview.rindex(MARK[1])]
+        return text[: text.index(marked)].count("\n")

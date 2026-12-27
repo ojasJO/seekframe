@@ -1,3 +1,5 @@
+import re
+
 import pypdfium2 as pdfium
 
 TEXT = {".txt", ".md", ".rst", ".py", ".js", ".ts", ".c", ".cpp", ".h", ".java", ".json", ".csv"}
@@ -25,7 +27,8 @@ def extract(suffix, data):
 
 
 def split(text):
-    lines = text.splitlines()
+    # splitlines also splits on things editors don't count as a new line
+    lines = re.split(r"\r\n|\r|\n", text)
     chunks = []
     for i in range(0, len(lines), CHUNK_LINES):
         chunk = "\n".join(lines[i : i + CHUNK_LINES])
