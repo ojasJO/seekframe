@@ -99,6 +99,21 @@ say "about this". It uses [bge-small](https://huggingface.co/BAAI/bge-small-en-v
 The next sync adds it to what's already indexed without reading the files again. That took
 2 minutes for 1,100 files on an RTX 5050. The "Words" option and `--text` leave it out.
 
+## Past exam papers
+
+```
+seekframe asked "Explain the role of opposition parties in democracy"
+```
+
+Shows the years that question was asked, with the paper, page and question number, and then
+the ones like it: the same thing worded differently, or the same sum with other numbers. A
+topic works too. On the page it's the "Past papers" option, and "Find similar questions"
+goes on from there.
+
+`sync` does the splitting, for files that say "Maximum Marks" or "Time allowed" near the start
+and have numbered questions. The year comes from the file name. It uses the install from
+"Asking questions", so English only. In a paper with two languages the other one is skipped.
+
 ## Typos
 
 If nothing matches, words that aren't in any of your files are swapped for the closest ones
@@ -149,6 +164,12 @@ books, course PDFs, videos) and checked if the result has the proper term for it
 
 It's a small test, and I picked the settings using the same questions, so expect a bit less.
 
+For exam papers, I used 229 CBSE class 10 papers that say how many questions they have. It
+found 7,131 of the 7,285 (98%). That leaves out 12 papers whose PDFs have hardly any spaces
+between words. Three of those weren't split at all and three lost most questions. Then I took 50 questions with a match in another year and read
+both: 42 were the same kind of question. The wrong ones mostly had the same format, like
+"match the columns", about something else.
+
 ## Where it's at
 
 - [x] text, markdown and code files
@@ -160,6 +181,7 @@ It's a small test, and I picked the settings using the same questions, so expect
 - [ ] text in pictures on a page that also has normal text
 - [x] typo tolerant search
 - [x] questions, by meaning instead of exact words
+- [x] past exam papers, matched question by question
 - [x] images, searched by what's in them
 - [x] videos, with timestamps
 - [x] what's said in videos
@@ -179,6 +201,7 @@ seekframe/video.py    picks frames out of videos
 seekframe/speech.py   writes down what's said in videos
 seekframe/search.py   merges text and picture results
 seekframe/meaning.py  finds text about the same thing
+seekframe/papers.py   splits exam papers into questions and matches them
 seekframe/typos.py    finds the closest words when there's no match
 seekframe/sync.py     works out what changed in a folder
 seekframe/server.py   the api behind the web page

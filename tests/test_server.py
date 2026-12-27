@@ -5,6 +5,7 @@ from fake import FakeClip
 from fastapi.testclient import TestClient
 from PIL import Image
 from test_meaning import FakeMeaning
+from test_papers import APPLE, REST, paper
 from test_video import film
 
 from seekframe.server import create_app
@@ -101,3 +102,18 @@ def test_question(tmp_path):
     (file,) = find(client, "what does sunlight do")
     assert (file["text"], file["means"][0]["line"]) == ([], 1)
     assert find(client, "what does sunlight do", only="text") == []
+
+
+def test_asked(tmp_path, folder):
+    assert TestClient(create_app(tmp_path / "x.db"), base_url="http://localhost").get(
+        "/api/asked", params={"q": "gravity"}
+    ).json()["no_papers"]
+    paper(folder, "2024.txt", APPLE, *REST)
+    db = tmp_path / "index.db"
+    with closing(Store(db)) as store:
+        sync(store, folder, FakeClip, load_meaning=FakeMeaning)
+    client = TestClient(create_app(db, FakeClip, FakeMeaning), base_url="http://localhost")
+    (group,) = client.get("/api/asked", params={"q": "gravity"}).json()["results"]
+    (found,) = group["papers"]
+    assert (group["text"], found["name"], found["number"]) == (APPLE, "2024.txt", 1)
+    assert client.get(f"/file/{found['id']}").status_code == 200

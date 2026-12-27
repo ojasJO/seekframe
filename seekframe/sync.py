@@ -1,9 +1,10 @@
 import hashlib
 import os
 from collections import Counter
+from functools import cache
 from pathlib import Path
 
-from . import images, meaning, ocr, speech, video
+from . import images, meaning, ocr, papers, speech, video
 from .extract import SUPPORTED, Unreadable, extract, read_scans, split
 
 SKIP = {".git", ".venv", "venv", "node_modules", "__pycache__"}
@@ -63,6 +64,8 @@ def sync(
         load_reader = ocr.Reader
     if load_listener is None and speech.available():
         load_listener = speech.Listener
+    if load_meaning is None and meaning.available():
+        load_meaning = meaning.Meaning
     clip = None
     reader = None
     listener = None
@@ -165,5 +168,8 @@ def sync(
             count["removed"] += 1
 
     # works from the text in the index, so the files don't have to be read again for it
-    meaning.add_meaning(store, load_meaning, progress)
+    if load_meaning:
+        load_meaning = cache(load_meaning)  # both use the same model
+        meaning.add_meaning(store, load_meaning, progress)
+        papers.add_questions(store, load_meaning, progress)
     return count

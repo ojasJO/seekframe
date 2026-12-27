@@ -2,7 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import images, meaning
+from . import images, meaning, papers
 from .search import search
 from .store import MARK, Store
 from .sync import sync
@@ -96,6 +96,26 @@ def run_search(store, args):
         print("no matches")
 
 
+def run_asked(store, args):
+    if not meaning.available():
+        sys.exit("this needs the meaning install, see the README")
+    if not store.has_questions():
+        sys.exit("no exam papers in the index, sync a folder that has some")
+    groups = papers.asked(store, meaning.Meaning(), args.question, args.n)
+    for group in groups:
+        print(group["text"][:200])
+        years = sorted({p["year"] for p in group["papers"] if p["year"]})
+        if years:
+            print("    asked in " + ", ".join(map(str, years)))
+        for paper in group["papers"][:5]:
+            at = f"page {paper['page']}" if paper["page"] else f"line {paper['line']}"
+            print(f"    {paper['path']}: question {paper['number']}, {at}")
+        if len(group["papers"]) > 5:
+            print(f"    and {len(group['papers']) - 5} more")
+    if not groups:
+        print("no questions like that")
+
+
 def run_server(args):
     try:
         import uvicorn
@@ -124,6 +144,10 @@ def main():
     only.add_argument("--text", action="store_true", help="only words, starts faster")
     only.add_argument("--images", action="store_true", help="only pictures and videos")
 
+    p = sub.add_parser("asked", help="find a question in past exam papers")
+    p.add_argument("question", help="a whole question, or just the topic")
+    p.add_argument("-n", type=int, default=10, help="number of questions to show")
+
     p = sub.add_parser("serve", help="open the search page on this computer")
     p.add_argument("--port", type=int, default=8000)
 
@@ -136,6 +160,8 @@ def main():
     try:
         if args.command == "sync":
             run_sync(store, args.folder)
+        elif args.command == "asked":
+            run_asked(store, args)
         else:
             run_search(store, args)
     finally:

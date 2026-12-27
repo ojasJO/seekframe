@@ -30,8 +30,8 @@
   }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .under { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin-top: 10px; font-size: 14px; }
-  fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: 16px; }
-  label { cursor: pointer; }
+  fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  label { cursor: pointer; white-space: nowrap; }
   input[type=radio] { accent-color: var(--accent); margin: 0 5px 0 0; }
   #status { color: var(--soft); margin-left: auto; }
   ol { list-style: none; margin: 0; padding: 0 0 60px; }
@@ -54,6 +54,9 @@
   .frame:hover img { outline: 2px solid var(--accent); }
   .frame span { font-variant-numeric: tabular-nums; }
   .frame small { color: var(--soft); font-size: 13px; margin-left: 6px; }
+  .question { margin: 0 0 8px; overflow-wrap: anywhere; }
+  .papers a { margin-right: 14px; display: inline-block; }
+  .similar { font: inherit; font-size: 14px; color: var(--accent); background: none; border: 0; padding: 0; margin-top: 8px; text-decoration: underline; cursor: pointer; }
   .fixed { color: var(--soft); }
   .fixed b { color: var(--ink); }
   .note { padding: 48px 0; color: var(--soft); max-width: 60ch; }
@@ -83,6 +86,7 @@
         <label><input type="radio" name="only" value="all" checked>Everything</label>
         <label><input type="radio" name="only" value="text">Words</label>
         <label><input type="radio" name="only" value="images">Pictures and videos</label>
+        <label><input type="radio" name="only" value="papers">Past papers</label>
       </fieldset>
       <span id="status" role="status"></span>
     </div>
@@ -188,6 +192,22 @@ function item(file) {
   return li;
 }
 
+// one question, with every paper that had it
+function question(group) {
+  const short = group.text.length > 420 ? group.text.slice(0, 400) + "..." : group.text;
+  const li = el("li", {}, el("p", {className: "question"}, short));
+  for (const year of new Set(group.papers.map(p => p.year))) {
+    const links = group.papers.filter(p => p.year === year).map(p => el("a", {
+      href: `/file/${p.id}` + (p.page ? `#page=${p.page}` : ""), target: "_blank", title: p.name,
+    }, `Q${p.number}, ${p.page ? `page ${p.page}` : `line ${p.line}`}`));
+    li.append(el("div", {className: "hit"}, el("span", {}, year ?? "no year"), el("p", {className: "papers"}, ...links)));
+  }
+  const button = el("button", {type: "button", className: "similar"}, "Find similar questions");
+  button.onclick = () => { form.q.value = group.text; scrollTo(0, 0); search(); };
+  li.append(button);
+  return li;
+}
+
 function note(title, ...rest) {
   list.replaceChildren(el("li", {className: "note"}, el("strong", {}, title), ...rest));
 }
@@ -205,15 +225,20 @@ async function search() {
   // the first search has to load the models
   const slow = setTimeout(() => status.textContent = "Loading the models...", 600);
   try {
-    const answer = await fetch(`/api/search?${new URLSearchParams({q, only})}`, {signal: mine.signal});
+    const papers = only === "papers";
+    const url = papers ? `/api/asked?${new URLSearchParams({q})}` : `/api/search?${new URLSearchParams({q, only})}`;
+    const answer = await fetch(url, {signal: mine.signal});
     if (!answer.ok) throw new Error(answer.status);
-    const {results, fixed, empty_index, ms} = await answer.json();
+    const {results, fixed, empty_index, no_papers, ms} = await answer.json();
     clearTimeout(slow);
-    status.textContent = results.length ? `${results.length} ${results.length === 1 ? "file" : "files"}, ${ms} ms` : "";
+    const what = papers ? "question" : "file";
+    status.textContent = results.length ? `${results.length} ${what}${results.length === 1 ? "" : "s"}, ${ms} ms` : "";
     if (results.length) {
-      list.replaceChildren(...results.map(item));
+      list.replaceChildren(...results.map(papers ? question : item));
       if (fixed) list.prepend(el("li", {className: "fixed"}, `Nothing says "${q.trim()}". Showing text for `, el("b", {}, fixed)));
     }
+    else if (no_papers) note("No exam papers yet", "Sync a folder that has some. This also needs the meaning install, see the README.");
+    else if (papers) note("No questions like that", "Paste a whole question, or type its topic.");
     else if (empty_index) note("Nothing is indexed yet", "Run ", el("code", {}, "seekframe sync path/to/folder"), " and search again.");
     else note("No matches", "Try fewer words, or describe what the picture shows.");
   } catch (e) {

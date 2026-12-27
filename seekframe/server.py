@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 
-from . import images, meaning, video
+from . import images, meaning, papers, video
 from .extract import TEXT
 from .search import search
 from .store import Store
@@ -96,6 +96,22 @@ def create_app(db, load_clip=None, load_meaning=None, warm_up=False):
             "results": results,
             "fixed": fixed,
             "empty_index": empty,
+            "ms": round(1000 * (perf_counter() - start)),
+        }
+
+    @app.get("/api/asked")
+    def api_asked(q: str, n: int = Query(20, ge=1, le=100)):
+        start = perf_counter()
+        with closing(Store(db)) as store:
+            ready = load_meaning and store.has_questions()
+            groups = papers.asked(store, get(load_meaning), q, n) if ready else []
+            for group in groups:
+                for paper in group["papers"]:
+                    path = paper.pop("path")
+                    paper.update(id=store.id_of(path), name=Path(path).name)
+        return {
+            "results": groups,
+            "no_papers": not ready,
             "ms": round(1000 * (perf_counter() - start)),
         }
 

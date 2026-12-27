@@ -68,12 +68,8 @@ def cut(text):
     return list(range(0, max(1, len(text) - SIZE + STEP), STEP))[:MOST]
 
 
-def add_meaning(store, load_model=None, progress=None):
+def add_meaning(store, load_model, progress=None):
     """For everything that has text but no vectors for it yet."""
-    if load_model is None:
-        if not available():
-            return
-        load_model = Meaning
     model = None
     for n, (path, chunks) in enumerate(store.without_meaning(), start=1):
         if progress:

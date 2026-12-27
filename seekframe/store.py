@@ -31,6 +31,13 @@ CREATE TABLE IF NOT EXISTS passages (
     vector BLOB NOT NULL
 );
 CREATE INDEX IF NOT EXISTS passages_chunk ON passages (chunk_id);
+CREATE TABLE IF NOT EXISTS questions (
+    chunk_id INTEGER NOT NULL,
+    number INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    vector BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS questions_chunk ON questions (chunk_id);
 """
 
 
@@ -47,7 +54,7 @@ class Store:
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
         if self.db.execute("PRAGMA user_version").fetchone()[0] != VERSION:
-            for table in ("files", "chunks", "vectors", "passages"):
+            for table in ("files", "chunks", "vectors", "passages", "questions"):
                 self.db.execute(f"DROP TABLE IF EXISTS {table}")
             self.db.execute(f"PRAGMA user_version = {VERSION}")
         self.db.executescript(SCHEMA)
@@ -113,6 +120,7 @@ class Store:
         chunks = (first_chunk(file_id), first_chunk(file_id + 1))
         self.db.execute("DELETE FROM chunks WHERE rowid >= ? AND rowid < ?", chunks)
         self.db.execute("DELETE FROM passages WHERE chunk_id >= ? AND chunk_id < ?", chunks)
+        self.db.execute("DELETE FROM questions WHERE chunk_id >= ? AND chunk_id < ?", chunks)
         self.db.execute("DELETE FROM vectors WHERE file_id = ?", (file_id,))
         self.db.execute("DELETE FROM files WHERE id = ?", (file_id,))
 
@@ -131,13 +139,16 @@ class Store:
             "WHERE chunk_id >= id << 32 AND chunk_id < (id + 1) << 32)"
         ).fetchall()
         for file_id, path in files:
-            # the first one is just the name
-            chunks = self.db.execute(
-                "SELECT rowid, text FROM chunks WHERE rowid > ? AND rowid < ?",
-                (first_chunk(file_id), first_chunk(file_id + 1)),
-            ).fetchall()
+            chunks = self._text_of(file_id)
             if chunks:
                 yield Path(path), chunks
+
+    def _text_of(self, file_id, limit=-1):
+        # the first one is just the name
+        return self.db.execute(
+            "SELECT rowid, text FROM chunks WHERE rowid > ? AND rowid < ? ORDER BY rowid LIMIT ?",
+            (first_chunk(file_id), first_chunk(file_id + 1), limit),
+        ).fetchall()
 
     def save_meaning(self, passages):
         with self.db:
@@ -148,6 +159,29 @@ class Store:
 
     def meaning(self):
         return self.db.execute("SELECT chunk_id, start, vector FROM passages").fetchall()
+
+    def without_questions(self, first_page):
+        """Files that aren't split into questions, if one of the first pages matches."""
+        files = self.db.execute(
+            "SELECT id, path FROM files WHERE NOT EXISTS (SELECT 1 FROM questions "
+            "WHERE chunk_id >= id << 32 AND chunk_id < (id + 1) << 32)"
+        ).fetchall()
+        for file_id, path in files:
+            if any(first_page.search(text) for _, text in self._text_of(file_id, 3)):
+                yield Path(path), self._text_of(file_id)
+
+    def save_questions(self, questions):
+        with self.db:
+            self.db.executemany("INSERT INTO questions VALUES (?, ?, ?, ?)", questions)
+
+    def has_questions(self):
+        return self.db.execute("SELECT 1 FROM questions LIMIT 1").fetchone() is not None
+
+    def questions(self):
+        return self.db.execute(
+            "SELECT number, questions.text, vector, path, page, line FROM questions "
+            "JOIN chunks ON chunks.rowid = chunk_id JOIN files ON files.id = chunk_id >> 32"
+        ).fetchall()
 
     def chunk(self, chunk_id):
         return self.db.execute("SELECT * FROM chunks WHERE rowid = ?", (chunk_id,)).fetchone()
