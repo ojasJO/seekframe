@@ -230,9 +230,9 @@ between words. Three of those weren't split at all and three lost most questions
 both: 42 were the same kind of question. The wrong ones mostly had the same format, like
 "match the columns", about something else.
 
-For the report, I read 71 random kinds from the same papers, with their example from each year. 68
-were fair: all 20 from science, all 20 from social science, 17 of 20 from maths and all 11 from
-English and IT. It was only me reading them. Phrases that lots of questions share, like "choose the
+For the report, 71 random kinds from the same papers were read, with their example from each year.
+68 were fair: all 20 from science, all 20 from social science, 17 of 20 from maths and all 11 from
+English and IT. That's one opinion from one read. Phrases that lots of questions share, like "choose the
 correct option", are taken out before comparing. Without that, social science had big groups that
 only had the same format.
 
