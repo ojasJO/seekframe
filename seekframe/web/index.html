@@ -57,6 +57,12 @@
   .question { margin: 0 0 8px; overflow-wrap: anywhere; }
   .papers a { margin-right: 14px; display: inline-block; }
   .similar { font: inherit; font-size: 14px; color: var(--accent); background: none; border: 0; padding: 0; margin-top: 8px; text-decoration: underline; cursor: pointer; }
+  .link { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+  .part h2 { color: var(--soft); font-size: 15px; }
+  .part { padding-bottom: 10px; }
+  #photo { margin-top: 12px; font-size: 14px; color: var(--soft); }
+  #photo button { display: block; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; margin-top: 6px; width: 100%; text-align: left; cursor: pointer; }
+  #photo button[aria-pressed=true] { border-color: var(--accent); }
   .fixed { color: var(--soft); }
   .fixed b { color: var(--ink); }
   .note { padding: 48px 0; color: var(--soft); max-width: 60ch; }
@@ -88,11 +94,13 @@
         <label><input type="radio" name="only" value="images">Pictures and videos</label>
         <label><input type="radio" name="only" value="papers">Past papers</label>
       </fieldset>
+      <button type="button" class="link" id="pick" title="You can also paste or drop one">Use a photo</button>
       <span id="status" role="status"></span>
     </div>
   </form>
 </header>
-<main class="wrap"><ol id="results"></ol></main>
+<input type="file" accept="image/*" hidden>
+<main class="wrap"><div id="photo" hidden></div><ol id="results"></ol></main>
 
 <dialog aria-labelledby="viewer-name">
   <div class="bar"><b id="viewer-name"></b><a target="_blank">Open file</a><button>Close</button></div>
@@ -208,6 +216,25 @@ function question(group) {
   return li;
 }
 
+// past papers first, then where else it's explained
+function answers(groups, files) {
+  const rows = groups.map(question);
+  const more = rows.slice(5);
+  const all = groups.length ? [part("In past papers"), ...rows.slice(0, 5)] : [];
+  if (more.length) {
+    const button = el("button", {type: "button", className: "link"}, `Show ${more.length} more`);
+    const li = el("li", {}, button);
+    button.onclick = () => li.replaceWith(...more);
+    all.push(li);
+  }
+  if (files.length) all.push(part("In your other files"), ...files.map(item));
+  return all;
+}
+
+function part(title) {
+  return el("li", {className: "part"}, el("h2", {}, title));
+}
+
 function note(title, ...rest) {
   list.replaceChildren(el("li", {className: "note"}, el("strong", {}, title), ...rest));
 }
@@ -229,12 +256,12 @@ async function search() {
     const url = papers ? `/api/asked?${new URLSearchParams({q})}` : `/api/search?${new URLSearchParams({q, only})}`;
     const answer = await fetch(url, {signal: mine.signal});
     if (!answer.ok) throw new Error(answer.status);
-    const {results, fixed, empty_index, no_papers, ms} = await answer.json();
+    const {results, covered = [], fixed, empty_index, no_papers, ms} = await answer.json();
     clearTimeout(slow);
     const what = papers ? "question" : "file";
     status.textContent = results.length ? `${results.length} ${what}${results.length === 1 ? "" : "s"}, ${ms} ms` : "";
-    if (results.length) {
-      list.replaceChildren(...results.map(papers ? question : item));
+    if (results.length || covered.length) {
+      list.replaceChildren(...(papers ? answers(results, covered) : results.map(item)));
       if (fixed) list.prepend(el("li", {className: "fixed"}, `Nothing says "${q.trim()}". Showing text for `, el("b", {}, fixed)));
     }
     else if (no_papers) note("No exam papers yet", "Sync a folder that has some. This also needs the meaning install, see the README.");
@@ -252,9 +279,49 @@ async function search() {
 let wait;
 form.oninput = e => {
   clearTimeout(wait);
+  if (e.target === form.q) photo.hidden = true;
   wait = setTimeout(search, e.target.type === "radio" ? 0 : 350);
 };
 form.onsubmit = e => { e.preventDefault(); clearTimeout(wait); search(); };
+const picker = document.querySelector("input[type=file]");
+const photo = document.querySelector("#photo");
+document.querySelector("#pick").onclick = () => picker.click();
+picker.onchange = () => { read(picker.files[0]); picker.value = ""; };
+document.onpaste = e => read(e.clipboardData.files[0]);
+document.ondragover = e => e.preventDefault();
+document.ondrop = e => { e.preventDefault(); read(e.dataTransfer.files[0]); };
+
+async function read(file) {
+  if (!file?.type.startsWith("image/")) return;
+  current?.abort();
+  photo.hidden = true;
+  list.replaceChildren();
+  status.textContent = "Reading the photo...";
+  try {
+    const answer = await fetch("/api/photo", {method: "POST", body: file});
+    const {questions, detail} = await answer.json();
+    status.textContent = "";
+    if (!answer.ok) return note("That photo didn't work", detail);
+    if (!questions.length) return note("No text in that photo", "Get closer, so the question fills most of it.");
+    const buttons = questions.map(text => {
+      const button = el("button", {type: "button"}, text.length > 160 ? text.slice(0, 150) + "..." : text);
+      button.onclick = () => {
+        for (const b of buttons) b.ariaPressed = b === button;
+        form.q.value = text;
+        form.only.value = "papers";
+        search();
+      };
+      return button;
+    });
+    photo.replaceChildren(questions.length > 1 ? "In your photo, pick the one you meant:" : "In your photo:", ...buttons);
+    photo.hidden = false;
+    buttons[0].click();
+  } catch {
+    status.textContent = "";
+    note("The photo couldn't be read", "Check that ", el("code", {}, "seekframe serve"), " is still running, then try again.");
+  }
+}
+
 function hide() {
   viewer.replaceChildren();  // or the sound keeps going
   dialog.close();

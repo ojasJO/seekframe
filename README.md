@@ -114,6 +114,19 @@ goes on from there.
 and have numbered questions. The year comes from the file name. It uses the install from
 "Asking questions", so English only. In a paper with two languages the other one is skipped.
 
+Below the questions it lists your other files on the same thing, like notes, books and videos,
+with the page or the second to go to.
+
+### With a photo
+
+```
+seekframe asked --photo question.jpg
+```
+
+On the page, click "Use a photo", or paste or drop one. If there are several questions in it
+you can pick which one you meant. Sideways and upside down is fine. Handwriting isn't tested.
+This needs the images install too, and the photo stays on your computer.
+
 ## Typos
 
 If nothing matches, words that aren't in any of your files are swapped for the closest ones
@@ -170,6 +183,12 @@ between words. Three of those weren't split at all and three lost most questions
 both: 42 were the same kind of question. The wrong ones mostly had the same format, like
 "match the columns", about something else.
 
+For photos I don't have enough real ones, so I made 120 from questions in those papers: tilted,
+blurred, badly lit, often with parts of the questions around it, and a quarter of them sideways
+or upside down. The right question came up first for 106 and in the top 3 for 112. Reading one
+takes about half a second. Those are clean prints and I fixed the turned ones using the same
+pictures, so expect less from real photos.
+
 ## Where it's at
 
 - [x] text, markdown and code files
@@ -182,6 +201,7 @@ both: 42 were the same kind of question. The wrong ones mostly had the same form
 - [x] typo tolerant search
 - [x] questions, by meaning instead of exact words
 - [x] past exam papers, matched question by question
+- [x] a photo of a question instead of typing it
 - [x] images, searched by what's in them
 - [x] videos, with timestamps
 - [x] what's said in videos

@@ -2,7 +2,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import images, meaning, papers
+from . import images, meaning, ocr, papers
+from .extract import Unreadable
 from .search import search
 from .store import MARK, Store
 from .sync import sync
@@ -99,9 +100,23 @@ def run_search(store, args):
 def run_asked(store, args):
     if not meaning.available():
         sys.exit("this needs the meaning install, see the README")
-    if not store.has_questions():
-        sys.exit("no exam papers in the index, sync a folder that has some")
-    groups = papers.asked(store, meaning.Meaning(), args.question, args.n)
+    question = args.question
+    if args.photo:
+        if not ocr.available():
+            sys.exit("reading photos needs the images install, see the README")
+        try:
+            found = papers.read_photo(ocr.Reader(), Path(args.photo).read_bytes())
+        except (OSError, Unreadable):
+            sys.exit(f"couldn't open {args.photo}, it has to be a jpg or png")
+        if not found:
+            sys.exit("couldn't read any text in it")
+        question = found[0]
+        print(f"read: {question}\n")
+    if not question:
+        sys.exit("give it a question or --photo")
+
+    model = meaning.Meaning()
+    groups = papers.asked(store, model, question, args.n)
     for group in groups:
         print(group["text"][:200])
         years = sorted({p["year"] for p in group["papers"] if p["year"]})
@@ -113,7 +128,13 @@ def run_asked(store, args):
         if len(group["papers"]) > 5:
             print(f"    and {len(group['papers']) - 5} more")
     if not groups:
-        print("no questions like that")
+        print("no questions like that in a past paper")
+    files = papers.covered(store, model, question)
+    if files:
+        print("\nin your other files:")
+    for file in files:
+        print(file["path"])
+        show_means(file)
 
 
 def run_server(args):
@@ -145,7 +166,8 @@ def main():
     only.add_argument("--images", action="store_true", help="only pictures and videos")
 
     p = sub.add_parser("asked", help="find a question in past exam papers")
-    p.add_argument("question", help="a whole question, or just the topic")
+    p.add_argument("question", nargs="?", help="a whole question, or just the topic")
+    p.add_argument("--photo", help="a picture of the question")
     p.add_argument("-n", type=int, default=10, help="number of questions to show")
 
     p = sub.add_parser("serve", help="open the search page on this computer")

@@ -1,6 +1,9 @@
 import re
 from pathlib import Path
 
+from .images import open_image
+from .meaning import add_previews, search_meaning
+
 PAPER = re.compile(r"\bmax(imum|\.)?\s*marks|time\s*allowed", re.IGNORECASE)
 
 # "12." can also come after other text, some pdfs glue lines together. without the dot it has
@@ -11,7 +14,7 @@ NUMBER = re.compile(
     re.MULTILINE,
 )
 FOOTER = re.compile(
-    r"^.*(?:P\.\s?T\.\s?O|\bpage\s*\d+\s*of\b|\|\s*P\s?a\s?g\s?e).*$",
+    r"^.*(?:P\.\s?T\.\s?O|\bPTO\b|\bpage\s*\d+\s*of\b|\|\s*P\s?a\s?g\s?e).*$",
     re.MULTILINE | re.IGNORECASE,
 )
 CODE = re.compile(r"^\W*\d+/[\d/]+\W*$", re.MULTILINE)  # like 31/1/1, on every page
@@ -37,9 +40,13 @@ LONGEST = 1200  # the model doesn't read further than this
 # numbers. from 0.85 most are the same kind of question
 SAME = 0.95
 SIMILAR = 0.85
-# a few words are never that close to a whole question, so go by the best one
+# a few words are never that close to a whole question, so go by the best one. questions about
+# things that aren't in any paper mostly stayed under 0.72
 MARGIN = 0.10
-LOWEST = 0.66
+LOWEST = 0.72
+# for other files on the topic. what came up below this had nothing to do with the question
+COVERED = 0.70
+CLOSE = 0.08
 
 
 def is_english(text):
@@ -47,40 +54,89 @@ def is_english(text):
     return sum(w in COMMON for w in words) > max(1, 0.09 * len(words))
 
 
-def split_questions(pages):
-    """Takes (id, text) of each page, gives (id, number, text) of each question."""
-    pages = [(page, CODE.sub("", FOOTER.sub("", text))) for page, text in pages if is_english(text)]
+def clean(text):
+    return CODE.sub("", FOOTER.sub("", text))
 
-    # there are other numbers too, in lists and instructions. the questions are the longest
-    # run that counts up, with room for a few that couldn't be read
+
+def find_numbers(pages, anywhere=False):
+    """The (number, page, start, end) of each question number.
+
+    There are other numbers too, in lists and instructions. The questions are the longest run
+    that counts up, with room for a few that couldn't be read.
+    """
     runs = {}
-    for n, (_, text) in enumerate(pages):
+    gaps = range(1, 2 if anywhere else 6)
+    for n, text in enumerate(pages):
         for match in NUMBER.finditer(text):
             if HEADING.match(text[match.end() :][:80]):
                 continue  # the instructions, "3. Section A has questions 1 to 20"
             number = int(match[1] or match[2])
-            before = max((runs.get(number - d, []) for d in range(1, 6)), key=len)
-            if before or 1 <= number <= 3:
+            before = max((runs.get(number - d, []) for d in gaps), key=len)
+            if before or anywhere or 1 <= number <= 3:
                 run = [*before, (number, n, match.start(), match.end())]
                 # the later one if they're the same, instructions come first
                 if len(run) >= len(runs.get(number, [])):
                     runs[number] = run
-    run = max(runs.values(), key=len, default=[])
+    return max(runs.values(), key=len, default=[])
+
+
+def cut_out(pages, run):
+    """The text of each question, up to where the next one starts."""
+    ends = [(n, start) for _, n, start, _ in run[1:]] + [(len(pages) - 1, None)]
+    for (_, n, _, start), (last, end) in zip(run, ends, strict=True):
+        if n == last:
+            text = pages[n][start:end]
+        else:
+            text = "\n".join([pages[n][start:], *pages[n + 1 : last], pages[last][:end]])
+        yield " ".join(HEADING.sub("", text).split())[:LONGEST]
+
+
+def split_questions(pages):
+    """Takes (id, text) of each page, gives (id, number, text) of each question."""
+    pages = [(page, clean(text)) for page, text in pages if is_english(text)]
+    texts = [text for _, text in pages]
+    run = find_numbers(texts)
     if len(run) < FEWEST:
         return []
+    return [
+        (pages[n][0], number, text)
+        for (number, n, _, _), text in zip(run, cut_out(texts, run), strict=True)
+        if len(text) >= SHORTEST
+    ]
 
-    questions = []
-    ends = [(n, start) for _, n, start, _ in run[1:]] + [(len(pages) - 1, None)]
-    for (number, n, _, start), (last, end) in zip(run, ends, strict=True):
-        if n == last:
-            text = pages[n][1][start:end]
-        else:
-            middle = [text for _, text in pages[n + 1 : last]]
-            text = "\n".join([pages[n][1][start:], *middle, pages[last][1][:end]])
-        text = " ".join(HEADING.sub("", text).split())[:LONGEST]
-        if len(text) >= SHORTEST:
-            questions.append((pages[n][0], number, text))
-    return questions
+
+def questions_in(text):
+    """The questions in a photo, longest first. The others are often cut off at the edges."""
+    text = clean(text)
+    run = find_numbers([text], anywhere=True)
+    # text and then a 1 is a question with a list in it
+    if run and run[0][0] == 1 and len(text[: run[0][2]].strip()) >= SHORTEST:
+        run = []
+    found = [q for q in cut_out([text], run) if len(q) >= SHORTEST] if run else []
+    whole = " ".join(text.split())[:LONGEST]
+    return sorted(found, key=len, reverse=True) or ([whole] if whole else [])
+
+
+def read_photo(reader, data):
+    """Takes the bytes of a picture, returns the questions in it."""
+    image = open_image(data, 1500)
+    text, sideways = reader.look(image)
+    if sideways:
+        image = image.rotate(90, expand=True)
+        text = reader.read(image)
+    if real_words(text) < 5:
+        # upside down text comes out as random letters
+        text = max(text, reader.read(image.rotate(180)), key=long_words)
+    return questions_in(text)
+
+
+def real_words(text):
+    # random letters do make words like "an" and "it"
+    return sum(len(w) > 2 and w in COMMON for w in re.findall(r"[a-z]+", text.lower()))
+
+
+def long_words(text):
+    return len(re.findall(r"[A-Za-z]{5,}", text))
 
 
 def add_questions(store, load_model, progress=None):
@@ -136,3 +192,15 @@ def asked(store, model, query, limit=20):
         papers.sort(key=lambda p: (-(p["year"] or 0), p["path"], p["number"]))
         groups.append({"text": rows[i]["text"], "score": float(scores[i]), "papers": papers})
     return groups
+
+
+def covered(store, model, query, limit=4):
+    """Other files that are about it, like notes and books."""
+    exams = {row["path"] for row in store.questions()}
+    # the papers themselves are usually closest, so don't stop early
+    files = search_meaning(store, model, query, limit=len(exams) + 50, per_file=3)
+    files = [f for f in files if f["path"] not in exams][:limit]
+    files = [f for f in files if f["hits"][0]["score"] >= COVERED]
+    files = [f for f in files if f["hits"][0]["score"] >= files[0]["hits"][0]["score"] - CLOSE]
+    add_previews(store, model, query, files)
+    return files

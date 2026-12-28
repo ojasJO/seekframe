@@ -1,7 +1,11 @@
+import io
+
 import pytest
+from PIL import Image
 from test_meaning import FakeMeaning
 
-from seekframe.papers import asked, split_questions, year_of
+from seekframe.extract import Unreadable
+from seekframe.papers import asked, covered, questions_in, read_photo, split_questions, year_of
 from seekframe.store import Store
 from seekframe.sync import sync
 
@@ -104,3 +108,49 @@ def test_only_done_once(store, tmp_path):
     (tmp_path / "2024.txt").unlink()
     sync(store, tmp_path, load_meaning=FakeMeaning)
     assert not store.has_questions()
+
+
+def test_covered(store, tmp_path):
+    paper(tmp_path, "2024.txt", LEAF, *REST)
+    (tmp_path / "bio.txt").write_text("photosynthesis happens in a leaf")
+    (tmp_path / "physics.txt").write_text("gravity")
+    sync(store, tmp_path, load_meaning=FakeMeaning)
+    (file,) = covered(store, FakeMeaning(), LEAF)
+    assert file["path"].endswith("bio.txt") and "leaf" in file["hits"][0]["preview"]
+    assert covered(store, FakeMeaning(), "something else") == []
+
+
+def test_questions_in_a_photo():
+    text = "left over from above\n21. Why does an apple fall ? 2\n22.\n(a) What is a leaf\nused for in a plant ?\n7|Page\n23. Na"
+    assert questions_in(text) == ["(a) What is a leaf used for in a plant ?", "Why does an apple fall ? 2"]
+    assert questions_in("What is a leaf ?\n") == ["What is a leaf ?"]
+    # a list, not three questions
+    assert len(questions_in("Put these events in order :\n1. The first one\n2. The second one")) == 1
+    # 13 isn't a question
+    assert len(questions_in("9. The HCF is 13. If the LCM is 40, find it.\n10. For an event")) == 1
+    assert questions_in("") == []
+
+
+class PickyReader:
+    """Can only read a picture if its red corner is at the top left."""
+
+    def look(self, image):
+        up = image.getpixel((1, 1))[0] > 200
+        return "What is the use of sunlight ?" if up else "an it qjz", image.height > image.width
+
+    def read(self, image):
+        return self.look(image)[0]
+
+
+@pytest.mark.parametrize("angle", [0, 90, 180, 270])
+def test_turned_photo(angle):
+    image = Image.new("RGB", (60, 30))
+    image.paste((255, 0, 0), (0, 0, 10, 10))
+    out = io.BytesIO()
+    image.rotate(angle, expand=True).save(out, "PNG")
+    assert read_photo(PickyReader(), out.getvalue()) == ["What is the use of sunlight ?"]
+
+
+def test_not_a_picture():
+    with pytest.raises(Unreadable):
+        read_photo(PickyReader(), b"hello")

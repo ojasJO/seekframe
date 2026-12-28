@@ -5,12 +5,13 @@ from pathlib import Path
 from time import perf_counter
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 
-from . import images, meaning, papers, video
-from .extract import TEXT
+from . import images, meaning, ocr, papers, video
+from .extract import TEXT, Unreadable
 from .search import search
 from .store import Store
 
@@ -27,7 +28,7 @@ def kind_of(path):
     return "pdf" if suffix == ".pdf" else "text"
 
 
-def create_app(db, load_clip=None, load_meaning=None, warm_up=False):
+def create_app(db, load_clip=None, load_meaning=None, load_reader=None, warm_up=False):
     # fastapi can send monitoring data somewhere if an env var says so, not with private files
     app = FastAPI(title="seekframe", telemetry={"auto_configure": False})
     # stops other websites from reaching this through a fake domain name
@@ -37,6 +38,8 @@ def create_app(db, load_clip=None, load_meaning=None, warm_up=False):
         load_clip = images.Clip
     if load_meaning is None and meaning.available():
         load_meaning = meaning.Meaning
+    if load_reader is None and ocr.available():
+        load_reader = ocr.Reader
     lock = threading.Lock()
     loaded = {}
 
@@ -103,17 +106,33 @@ def create_app(db, load_clip=None, load_meaning=None, warm_up=False):
     def api_asked(q: str, n: int = Query(20, ge=1, le=100)):
         start = perf_counter()
         with closing(Store(db)) as store:
-            ready = load_meaning and store.has_questions()
-            groups = papers.asked(store, get(load_meaning), q, n) if ready else []
+            model = get(load_meaning) if load_meaning and store.has_meaning() else None
+            groups = papers.asked(store, model, q, n) if model else []
+            files = papers.covered(store, model, q) if model and q.strip() else []
+            files = [describe(store, {"path": f["path"], "means": f}) for f in files]
+            no_papers = not (model and store.has_questions())
             for group in groups:
                 for paper in group["papers"]:
                     path = paper.pop("path")
                     paper.update(id=store.id_of(path), name=Path(path).name)
         return {
             "results": groups,
-            "no_papers": not ready,
+            "covered": files,
+            "no_papers": no_papers,
             "ms": round(1000 * (perf_counter() - start)),
         }
+
+    @app.post("/api/photo")
+    async def api_photo(request: Request):
+        """Send the bytes of a picture, get back the questions in it."""
+        if not load_reader:
+            raise HTTPException(501, "reading photos needs the images install, see the README")
+        data = await request.body()
+        try:
+            found = await run_in_threadpool(lambda: papers.read_photo(get(load_reader), data))
+        except Unreadable as e:
+            raise HTTPException(400, "couldn't open that picture, try a jpg or png") from e
+        return {"questions": found}
 
     @app.get("/file/{file_id}")
     def file(file_id: int):

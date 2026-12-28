@@ -5,6 +5,7 @@ from fake import FakeClip
 from fastapi.testclient import TestClient
 from PIL import Image
 from test_meaning import FakeMeaning
+from test_ocr import FakeReader
 from test_papers import APPLE, REST, paper
 from test_video import film
 
@@ -117,3 +118,13 @@ def test_asked(tmp_path, folder):
     (found,) = group["papers"]
     assert (group["text"], found["name"], found["number"]) == (APPLE, "2024.txt", 1)
     assert client.get(f"/file/{found['id']}").status_code == 200
+
+
+def test_photo(tmp_path, folder):
+    app = create_app(tmp_path / "x.db", load_reader=lambda: FakeReader("7. " + APPLE))
+    client = TestClient(app, base_url="http://localhost")
+    picture = (folder / "IMG_1.png").read_bytes()
+    assert client.post("/api/photo", content=picture).json() == {"questions": [APPLE]}
+    assert client.post("/api/photo", content=b"hello").status_code == 400
+    without = TestClient(create_app(tmp_path / "x.db"), base_url="http://localhost")
+    assert without.post("/api/photo", content=picture).status_code == 501

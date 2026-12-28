@@ -18,6 +18,9 @@ class FakeReader:
         self.sizes.append(image.size)
         return self.text
 
+    def look(self, image):
+        return self.read(image), False
+
 
 @pytest.fixture
 def store():
