@@ -151,6 +151,20 @@ class Store:
             (first_chunk(file_id), first_chunk(file_id + 1), limit),
         ).fetchall()
 
+    def about(self, path):
+        """The id and hash of a file, and how many letters are in it."""
+        file_id, digest = self.db.execute(
+            "SELECT id, hash FROM files WHERE path = ?", (path,)
+        ).fetchone()
+        chunks = (first_chunk(file_id), first_chunk(file_id + 1))
+        length = self.db.execute(
+            "SELECT total(length(text)) FROM chunks WHERE rowid > ? AND rowid < ?", chunks
+        ).fetchone()[0]
+        return file_id, digest, length
+
+    def text(self, file_id):
+        return "\n".join(text for _, text in self._text_of(file_id))
+
     def save_meaning(self, passages):
         with self.db:
             self.db.executemany("INSERT INTO passages VALUES (?, ?, ?)", passages)

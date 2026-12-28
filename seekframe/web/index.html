@@ -49,6 +49,9 @@
   .hit p { margin: 0; overflow-wrap: anywhere; }
   mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
   .more { color: var(--soft); font-size: 14px; margin: 8px 0 0; }
+  details { color: var(--soft); font-size: 14px; margin-top: 8px; }
+  summary { cursor: pointer; width: fit-content; }
+  details p { margin: 6px 0 0; overflow-wrap: anywhere; }
   .frames { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
   .frame { font: inherit; font-size: 14px; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; border-radius: 6px; }
   .frame img { display: block; height: 148px; min-width: 100px; max-width: 100%; object-fit: cover; background: var(--line); border-radius: 6px; }
@@ -210,7 +213,15 @@ function item(file) {
     return row;
   }));
   if (file.more) li.append(el("p", {className: "more"}, `and ${file.more} more in this file`));
+  if (file.copies.length) li.append(copies(file.copies));
   return li;
+}
+
+// files that are nearly the same as the one above them
+function copies(files) {
+  return el("details", {},
+    el("summary", {}, `${files.length} more ${files.length === 1 ? "file" : "files"} nearly the same`),
+    ...files.map(f => el("p", {}, el("a", {href: `/file/${f.id}`, target: "_blank"}, f.name), ` ${f.folder}`)));
 }
 
 // one question, with every paper that had it

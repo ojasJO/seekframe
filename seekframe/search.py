@@ -1,3 +1,4 @@
+from .copies import group
 from .images import MARGIN, search_images
 from .meaning import add_previews, search_meaning
 from .typos import fix
@@ -22,21 +23,24 @@ GUESS = 3
 # hides answers to questions behind vague pictures, less hides photos
 MEANT = 2
 
+# how many files to look at. further than what's shown, a file that's 12th in both lists can
+# still end up on top
+DEPTH = 50
+
 
 def search(store, query, clip=None, limit=10, meaning=None):
     """One ranked list over everything. Without clip it's just the text part.
 
     Also returns the fixed query if there was a typo in it, otherwise None.
     """
-    # look further than limit, a file that's 12th in both lists can still end up on top
-    depth = max(limit, 50)
-    text, fixed = store.search(query, depth), None
-    if not text:
-        fixed, text = fix(store, query, depth) or (None, [])
-    # clip gets what was typed, it knows words that aren't in any file
-    looks = visual(store, query, clip, depth) if clip else []
-    means = search_meaning(store, meaning, query, depth) if meaning else []
-    files = fuse(text, looks, GUESS if fixed else 0, means)[:limit]
+    depth = max(limit, DEPTH)
+    while True:
+        files, fixed, all_of_them = ranked(store, query, clip, depth, meaning)
+        files = group(store, files, limit)
+        if len(files) == limit or all_of_them:
+            break
+        # copies took up the places, so look further
+        depth *= 4
 
     for file in files:
         if "text" in file and "means" in file:
@@ -45,6 +49,22 @@ def search(store, query, clip=None, limit=10, meaning=None):
     if meaning:
         add_previews(store, meaning, query, [f["means"] for f in files if "means" in f])
     return files, fixed
+
+
+def ranked(store, query, clip, depth, meaning):
+    text, fixed = store.search(query, depth), None
+    if not text:
+        fixed, text = fix(store, query, depth) or (None, [])
+    # clip gets what was typed, it knows words that aren't in any file
+    looks = visual(store, query, clip, depth) if clip else []
+    means = search_meaning(store, meaning, query, depth) if meaning else []
+    files = fuse(text, looks, GUESS if fixed else 0, means)
+    return files, fixed, max(len(text), len(looks), len(means)) < depth
+
+
+def only_pictures(store, clip, query, limit):
+    found = search_images(store, clip, query, max(limit, DEPTH))
+    return group(store, [{"path": f["path"], "looks": f} for f in found], limit)
 
 
 def visual(store, query, clip, depth):

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from . import images, meaning, ocr, papers, report
 from .extract import Unreadable
-from .search import search
+from .search import only_pictures, search
 from .store import MARK, Store
 from .sync import sync
 
@@ -48,6 +48,13 @@ def show_looks(file):
         print(f"    looks like it{at} ({score:.2f})")
 
 
+def show_copies(paths):
+    for path in paths[:3]:
+        print(f"    nearly the same: {path}")
+    if len(paths) > 3:
+        print(f"    and {len(paths) - 3} more like that")
+
+
 def show_progress(n, path):
     # only the start of a long name, so the line doesn't wrap
     print(f"\r{n} {path.name[:50]:<50}", end="", file=sys.stderr, flush=True)
@@ -80,8 +87,7 @@ def run_search(store, args):
         model = meaning.Meaning()
 
     if args.images:
-        found = images.search_images(store, clip, args.query, args.n) if clip else []
-        files = [{"path": f["path"], "looks": f} for f in found]
+        files = only_pictures(store, clip, args.query, args.n) if clip else []
     else:
         files, fixed = search(store, args.query, clip, args.n, model)
 
@@ -95,6 +101,7 @@ def run_search(store, args):
             show_means(file["means"])
         if "looks" in file:
             show_looks(file["looks"])
+        show_copies(file["copies"])
     if not files:
         print("no matches")
 

@@ -177,6 +177,15 @@ that are, so `nueral netwrok` finds "neural network". It tells you when it does 
 of 4 to 7 letters can have one mistake and longer ones two, but the first letter has to be
 right. If a file has the same typo you made, you get that file.
 
+## Copies
+
+Files that are nearly the same, like a Word file and its PDF or an old backup, take up one result.
+The others are listed below it. Nearly the same means that 90% of the wording is, counted in
+groups of three words. Photos, videos and recordings have to be the exact same file, and so do
+books over a million letters.
+
+So two letters where only the name differs count as copies too. The best match is the one on top.
+
 ## How the ranking works
 
 Text is ranked by SQLite's BM25, pictures and videos by CLIP. Those scores can't be
@@ -246,6 +255,10 @@ or upside down. The right question came up first for 106 and in the top 3 for 11
 takes about half a second. Those are clean prints and I fixed the turned ones using the same
 pictures, so expect less from real photos.
 
+For copies, I compared every pair of my 1,248 files. Grouping puts them in 1,114 results. The groups
+outside my resume folder were read through, and they were all copies. Sets of the same exam are up
+to 87% alike and stay apart. It adds 0.1 to 0.2 seconds to a search that brings up many long files.
+
 ## Where it's at
 
 - [x] text, markdown and code files
@@ -257,6 +270,7 @@ pictures, so expect less from real photos.
 - [ ] text in pictures on a page that also has normal text
 - [x] Word, PowerPoint, Excel, notebooks and web pages
 - [ ] text in pictures inside those
+- [x] copies of a file in one result
 - [x] typo tolerant search
 - [x] questions, by meaning instead of exact words
 - [x] past exam papers, matched question by question
@@ -281,6 +295,7 @@ seekframe/images.py   turns images into vectors and compares them
 seekframe/video.py    picks frames out of videos
 seekframe/speech.py   writes down what's said in videos and recordings
 seekframe/search.py   merges text and picture results
+seekframe/copies.py   puts files that are nearly the same together
 seekframe/meaning.py  finds text about the same thing
 seekframe/papers.py   splits exam papers into questions and matches them
 seekframe/report.py   finds the kinds of questions that keep coming back

@@ -75,5 +75,5 @@ def test_file_names_are_searchable(store):
 
 def test_limit(store):
     for i in range(4):
-        store.save(f"{i}.txt", 1, 1, "x", [(None, 1, "red")])
+        store.save(f"{i}.txt", 1, 1, str(i), [(None, 1, "red")])
     assert len(search(store, "red", limit=2)[0]) == 2

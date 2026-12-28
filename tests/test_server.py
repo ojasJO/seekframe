@@ -169,3 +169,16 @@ def test_report(tmp_path, folder):
     example = kind["examples"][0]
     assert (example["year"], example["number"], example["name"]) == (2026, 1, "2026.txt")
     assert client.get(f"/file/{example['id']}").status_code == 200
+
+
+def test_copies_can_be_opened(tmp_path, folder):
+    (folder / "old").mkdir()
+    (folder / "old" / "notes.txt").write_text("red paint")
+    db = tmp_path / "copies.db"
+    with closing(Store(db)) as store:
+        sync(store, folder, FakeClip)
+    client = TestClient(create_app(db, FakeClip), base_url="http://localhost")
+    [file] = find(client, "red", only="text")
+    [copy] = file["copies"]
+    assert {file["folder"], copy["folder"]} == {str(folder), str(folder / "old")}
+    assert client.get(f"/file/{copy['id']}").text == "red paint"

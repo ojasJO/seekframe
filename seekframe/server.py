@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 
 from . import images, meaning, ocr, papers, report, speech, video
 from .extract import TEXT, WEB, Unreadable
-from .search import search
+from .search import only_pictures, search
 from .store import Store
 
 PAGE = Path(__file__).parent / "web" / "index.html"
@@ -91,8 +91,7 @@ def create_app(db, load_clip=None, load_meaning=None, load_reader=None, warm_up=
                 if only == "all":
                     model = need_meaning and get(need_meaning)
             if only == "images":
-                found = images.search_images(store, clip, q, n) if clip else []
-                files = [{"path": f["path"], "looks": f} for f in found]
+                files = only_pictures(store, clip, q, n) if clip else []
             else:
                 files, fixed = search(store, q, clip, n, model)
             results = [describe(store, f) for f in files]
@@ -217,6 +216,10 @@ def describe(store, file):
         "kind": kind_of(path),
         "text": [{k: h[k] for k in place} for h in text["hits"]],
         "means": [{k: h[k] for k in place} for h in file.get("means", {"hits": []})["hits"]],
+        "copies": [
+            {"id": store.id_of(p), "name": Path(p).name, "folder": str(Path(p).parent)}
+            for p in file.get("copies", [])
+        ],
         "more": text["total"] - len(text["hits"]),
         "looks": [
             {"score": round(score, 3), "second": second}
