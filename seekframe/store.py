@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS files (
     hash TEXT NOT NULL,
     unread INTEGER NOT NULL  -- 1 if it needs ocr or speech and that wasn't installed
 );
+-- page is a number, or words for files without pages. line is added to the end of those
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks USING fts5(
     text, file_id UNINDEXED, page UNINDEXED, line UNINDEXED, second UNINDEXED
 );

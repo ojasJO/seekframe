@@ -42,6 +42,7 @@
   h2 a:hover { text-decoration: underline; }
   .folder { color: var(--soft); font-size: 13px; overflow-wrap: anywhere; }
   .hit { display: grid; grid-template-columns: 76px 1fr; gap: 12px; margin-top: 8px; }
+  .hit.wide { grid-template-columns: 1fr; gap: 0; }
   .hit > :first-child { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--soft); padding-top: 1px; }
   .hit button { font: inherit; font-size: 14px; background: none; border: 0; padding: 0; text-align: left; text-decoration: underline; cursor: pointer; }
   .hit small { color: var(--soft); font-size: 13px; }
@@ -73,6 +74,7 @@
   .bar { display: flex; gap: 14px; align-items: baseline; margin-bottom: 10px; }
   .bar b { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
   .bar button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 6px; padding: 3px 12px; cursor: pointer; }
+  dialog audio { display: block; width: 100%; }
   dialog video, dialog img { display: block; max-width: 100%; max-height: 74vh; margin: auto; }
   @media (max-width: 520px) {
     .hit { grid-template-columns: 1fr; gap: 0; }
@@ -139,16 +141,22 @@ function preview(text) {
   return p;
 }
 
+// only pdfs have page numbers, others have words like "slide 4"
+function place(hit) {
+  if (typeof hit.page === "string") return `${hit.page} ${hit.line ?? ""}`.trim();
+  return hit.page ? `page ${hit.page}` : hit.line ? `line ${hit.line}` : "name";
+}
+
 function textHit(file, hit) {
-  const line = file.kind === "image" ? "text in it" : `line ${hit.line}`;
-  let where = el("span", {}, hit.line ? line : "name");
-  if (hit.page)
-    where = el("a", {href: `/file/${file.id}#page=${hit.page}`, target: "_blank"}, `page ${hit.page}`);
+  let where = el("span", {}, file.kind === "image" && hit.line ? "text in it" : place(hit));
+  if (typeof hit.page === "number")
+    where = el("a", {href: `/file/${file.id}#page=${hit.page}`, target: "_blank"}, place(hit));
   if (hit.second !== null) {
     where = el("button", {type: "button", title: "Play from here"}, clock(hit.second));
     where.onclick = () => show(file, hit.second);
   }
-  return el("div", {className: "hit"}, where, preview(hit.preview));
+  const wide = typeof hit.page === "string" ? " wide" : "";
+  return el("div", {className: "hit" + wide}, where, preview(hit.preview));
 }
 
 function frame(file, look) {
@@ -168,10 +176,10 @@ function show(file, second) {
   const url = `/file/${file.id}`;
   dialog.querySelector("b").textContent = file.name;
   dialog.querySelector("a").href = url;
-  if (file.kind === "video") {
-    const player = el("video", {src: `${url}#t=${second}`, controls: true, autoplay: true});
+  if (file.kind === "video" || file.kind === "sound") {
+    const player = el(file.kind === "video" ? "video" : "audio", {src: `${url}#t=${second}`, controls: true, autoplay: true});
     player.onerror = () => player.replaceWith(
-      el("p", {}, `Your browser can't play this kind of video. Open it in a video player and go to ${clock(second)}.`));
+      el("p", {}, `Your browser can't play this kind of file. Open it in another player and go to ${clock(second)}.`));
     viewer.replaceChildren(player);
   } else {
     viewer.replaceChildren(el("img", {src: url, alt: file.name}));
@@ -206,8 +214,8 @@ function question(group) {
   const li = el("li", {}, el("p", {className: "question"}, short));
   for (const year of new Set(group.papers.map(p => p.year))) {
     const links = group.papers.filter(p => p.year === year).map(p => el("a", {
-      href: `/file/${p.id}` + (p.page ? `#page=${p.page}` : ""), target: "_blank", title: p.name,
-    }, `Q${p.number}, ${p.page ? `page ${p.page}` : `line ${p.line}`}`));
+      href: `/file/${p.id}` + (p.page > 0 ? `#page=${p.page}` : ""), target: "_blank", title: p.name,
+    }, `Q${p.number}, ${place(p)}`));
     li.append(el("div", {className: "hit"}, el("span", {}, year ?? "no year"), el("p", {className: "papers"}, ...links)));
   }
   const button = el("button", {type: "button", className: "similar"}, "Find similar questions");

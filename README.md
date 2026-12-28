@@ -7,8 +7,9 @@
 Point it at a folder, then search. Results are grouped by file, best match first, and tell
 you where to look: the page for a PDF, or the line for a text file.
 
-It handles text files, PDFs (scanned ones too), images and videos. A video result takes
-you to the right second. One search covers all of it.
+It handles text files, PDFs (scanned ones too), Word, PowerPoint, Excel, notebooks, web pages,
+images, videos and recordings. A video result takes you to the right second. One search covers
+all of it.
 
 ![Searching for "memroy simulaton" fixes the spelling and finds moments in a video, lines in a text file and a page in a PDF](docs/screenshot.jpg)
 
@@ -36,6 +37,26 @@ at `/docs`.
 
 Run `sync` again whenever the folder changes. It only re-reads files that changed,
 and drops the ones you deleted.
+
+## Word, PowerPoint, Excel and notebooks
+
+These work with the normal install. Results say where to look:
+
+| | |
+|---|---|
+| .docx | `under "Results", paragraph 3` |
+| .pptx | `slide 4`, or `slide 4 notes` for the speaker notes |
+| .xlsx | `sheet Marks, row 12` |
+| .ipynb | `cell 7, line 2`, counting from the top |
+| .html | `line 40` of the file, without scripts and styles |
+
+Word files don't store page numbers, Word works them out when it opens the file. So it's the
+heading instead, and which paragraph below it, where the heading is the first. Empty ones don't
+count. Numbers that Word adds to lists by itself aren't in the text.
+
+Text inside pictures in these files isn't read, and neither is the output of notebook cells. Files
+with a password are skipped, and so are the old .doc, .ppt and .xls. The browser downloads Office
+files when you click them. It shows web pages without scripts or anything from the internet.
 
 ## Searching images and videos
 
@@ -68,7 +89,7 @@ This is the slow part of a sync, about half a second per scanned page on an RTX 
 few seconds without a GPU. A PDF page that already has text isn't read, so words inside its
 pictures are missed.
 
-## What's said in videos
+## What's said in videos and recordings
 
 ```
 pip install -e ".[speech]"
@@ -83,6 +104,9 @@ This uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper) with the s
 (about 480 MB, downloaded the first time). It runs on your computer, on the CPU, and takes
 roughly a tenth of the video's length. If you synced videos before installing it, just sync
 again. If a video has more than one audio track, only the first is used.
+
+Recordings (.wav, .mp3, .m4a, .flac, .ogg) work the same way and don't need the images install.
+Ones under 10 seconds are only found by their name, they're mostly sound effects.
 
 ## Asking questions
 
@@ -166,6 +190,10 @@ For reading text, I turned 38 PDF pages that already have text into pictures and
 back. It found 99.2% of the 7,205 words, at 0.44s per page. Those are clean pages, so expect
 less from a bad scan or handwriting. `bench/ocr.py` does the same with your own PDFs.
 
+For Office files, I compared 23 of mine with the text that Word, PowerPoint and Excel give for
+them. All 37,085 words from Word were there. From PowerPoint 36 of 13,040 were missing, nearly all
+of them slide numbers, and from Excel 22 of 10,097, which were formulas saved without their result.
+
 For questions, I wrote 50 in everyday words about things in my own files (school papers, CAT
 books, course PDFs, videos) and checked if the result has the proper term for it, like
 "photosynthesis":
@@ -198,13 +226,15 @@ pictures, so expect less from real photos.
 - [x] PDFs, with page numbers
 - [x] text in scanned PDFs and pictures
 - [ ] text in pictures on a page that also has normal text
+- [x] Word, PowerPoint, Excel, notebooks and web pages
+- [ ] text in pictures inside those
 - [x] typo tolerant search
 - [x] questions, by meaning instead of exact words
 - [x] past exam papers, matched question by question
 - [x] a photo of a question instead of typing it
 - [x] images, searched by what's in them
 - [x] videos, with timestamps
-- [x] what's said in videos
+- [x] what's said in videos and recordings
 - [x] one ranking across all of the above
 - [x] API and a web page
 - [x] accuracy and speed numbers for photos and OCR
@@ -215,10 +245,11 @@ pictures, so expect less from real photos.
 ```
 seekframe/store.py    sqlite tables and search
 seekframe/extract.py  gets the text out of a file
+seekframe/office.py   the same for word, powerpoint and excel
 seekframe/ocr.py      reads the text in pictures
 seekframe/images.py   turns images into vectors and compares them
 seekframe/video.py    picks frames out of videos
-seekframe/speech.py   writes down what's said in videos
+seekframe/speech.py   writes down what's said in videos and recordings
 seekframe/search.py   merges text and picture results
 seekframe/meaning.py  finds text about the same thing
 seekframe/papers.py   splits exam papers into questions and matches them

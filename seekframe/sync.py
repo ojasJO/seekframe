@@ -5,8 +5,9 @@ from functools import cache
 from pathlib import Path
 
 from . import images, meaning, ocr, papers, speech, video
-from .extract import SUPPORTED, Unreadable, extract, read_scans, split
+from .extract import SUPPORTED, TEXT, Unreadable, extract, read_scans, split
 
+SOUND = video.VIDEOS | speech.SOUNDS
 SKIP = {".git", ".venv", "venv", "node_modules", "__pycache__"}
 
 
@@ -19,7 +20,8 @@ def find_files(root):
         dirs[:] = [d for d in dirs if d not in SKIP]
         for name in names:
             path = Path(folder, name)
-            if path.suffix.lower() in SUPPORTED | images.IMAGES | video.VIDEOS:
+            # office keeps a ~$ file next to one that's open
+            if path.suffix.lower() in SUPPORTED | images.IMAGES | SOUND and name[:2] != "~$":
                 yield path
 
 
@@ -90,7 +92,7 @@ def sync(
         suffix = path.suffix.lower()
         old = known.get(key)
         # ocr or speech was installed after this one was synced
-        again = old and old["unread"] and (load_listener if suffix in video.VIDEOS else load_reader)
+        again = old and old["unread"] and (load_listener if suffix in SOUND else load_reader)
         if suffix in images.IMAGES and load_clip is None:
             count["images skipped"] += 1
             continue
@@ -104,8 +106,8 @@ def sync(
             if same and not again:
                 count["unchanged"] += 1
                 continue
-            if suffix in video.VIDEOS:
-                # can be bigger than memory, so hash it in pieces and let opencv read it
+            if suffix in SOUND:
+                # can be bigger than memory, so hash it in pieces and let the libraries read it
                 with open(path, "rb") as f:
                     digest = hashlib.file_digest(f, "sha256").hexdigest()
             else:
@@ -134,9 +136,11 @@ def sync(
                 if len(waiting) == images.BATCH:
                     save_images()
                 continue
-            if suffix in video.VIDEOS:
-                clip = clip or load_clip()
-                vectors = embed_video(clip, path)
+            if suffix in SOUND:
+                vectors = []
+                if suffix in video.VIDEOS:
+                    clip = clip or load_clip()
+                    vectors = embed_video(clip, path)
                 said = []
                 if load_listener:
                     listener = listener or load_listener()
@@ -155,7 +159,7 @@ def sync(
             continue
 
         store.save(*file, chunks, unread=bool(blank) and load_reader is None)
-        if suffix == ".pdf" and not chunks:
+        if suffix not in TEXT and not chunks:
             count["without text"] += 1
         count["updated" if old else "added"] += 1
 

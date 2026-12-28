@@ -6,7 +6,9 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from test_meaning import FakeMeaning
 from test_ocr import FakeReader
+from test_office import NOTEBOOK
 from test_papers import APPLE, REST, paper
+from test_speech import FakeListener
 from test_video import film
 
 from seekframe.server import create_app
@@ -128,3 +130,25 @@ def test_photo(tmp_path, folder):
     assert client.post("/api/photo", content=b"hello").status_code == 400
     without = TestClient(create_app(tmp_path / "x.db"), base_url="http://localhost")
     assert without.post("/api/photo", content=picture).status_code == 501
+
+
+def test_office_files_and_recordings(tmp_path, folder):
+    (folder / "plan.ipynb").write_bytes(NOTEBOOK)
+    (folder / "talk.mp3").write_bytes(b"sound")
+    page = "<p>saved page</p><script>fetch('/api/search?q=secret')</script>"
+    (folder / "page.html").write_text(page)
+    db = tmp_path / "index.db"
+    with closing(Store(db)) as store:
+        sync(store, folder, FakeClip, load_listener=FakeListener)
+    client = TestClient(create_app(db, FakeClip), base_url="http://localhost")
+
+    (notebook,) = find(client, "heapify", only="text")
+    assert (notebook["text"][0]["page"], notebook["text"][0]["line"]) == ("cell 2, line", 2)
+    assert client.get(f"/file/{notebook['id']}").headers["content-type"].startswith("text/plain")
+    talk = next(f for f in find(client, "gradient", only="text") if f["name"] == "talk.mp3")
+    assert (talk["kind"], talk["text"][0]["second"]) == ("sound", 83.9)
+    # it's shown, but can't run anything
+    (saved,) = find(client, "saved page", only="text")
+    headers = client.get(f"/file/{saved['id']}").headers
+    assert headers["content-type"].startswith("text/html")
+    assert headers["content-security-policy"].startswith("sandbox; default-src 'none'")

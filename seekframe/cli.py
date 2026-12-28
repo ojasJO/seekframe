@@ -16,6 +16,8 @@ def clock(second):
 
 
 def where(file, hit):
+    if isinstance(hit["page"], str):
+        return f"{hit['page']} {hit['line'] or ''}".strip()
     if hit["page"]:
         return f"page {hit['page']}"
     if hit["second"] is not None:
@@ -123,7 +125,7 @@ def run_asked(store, args):
         if years:
             print("    asked in " + ", ".join(map(str, years)))
         for paper in group["papers"][:5]:
-            at = f"page {paper['page']}" if paper["page"] else f"line {paper['line']}"
+            at = where(paper, {**paper, "second": None})
             print(f"    {paper['path']}: question {paper['number']}, {at}")
         if len(group["papers"]) > 5:
             print(f"    and {len(group['papers']) - 5} more")

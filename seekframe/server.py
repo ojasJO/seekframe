@@ -10,8 +10,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 
-from . import images, meaning, ocr, papers, video
-from .extract import TEXT, Unreadable
+from . import images, meaning, ocr, papers, speech, video
+from .extract import TEXT, WEB, Unreadable
 from .search import search
 from .store import Store
 
@@ -25,6 +25,8 @@ def kind_of(path):
         return "image"
     if suffix in video.VIDEOS:
         return "video"
+    if suffix in speech.SOUNDS:
+        return "sound"
     return "pdf" if suffix == ".pdf" else "text"
 
 
@@ -138,13 +140,21 @@ def create_app(db, load_clip=None, load_meaning=None, load_reader=None, warm_up=
     def file(file_id: int):
         path = find(file_id)
         # code and notes should show up as text, not run or download
-        media = "text/plain; charset=utf-8" if path.suffix.lower() in TEXT else None
+        suffix = path.suffix.lower()
+        media = "text/plain; charset=utf-8" if suffix in TEXT | {".ipynb"} else None
+        headers = {"X-Content-Type-Options": "nosniff"}
+        if suffix in WEB:
+            # a saved page could search your files and send them somewhere, so no scripts, and
+            # nothing from the internet
+            headers["Content-Security-Policy"] = (
+                "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+            )
         return FileResponse(
             path,
             media_type=media,
             filename=path.name,
             content_disposition_type="inline",
-            headers={"X-Content-Type-Options": "nosniff"},
+            headers=headers,
         )
 
     @app.get("/thumb/{file_id}")
