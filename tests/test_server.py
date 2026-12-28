@@ -152,3 +152,20 @@ def test_office_files_and_recordings(tmp_path, folder):
     headers = client.get(f"/file/{saved['id']}").headers
     assert headers["content-type"].startswith("text/html")
     assert headers["content-security-policy"].startswith("sandbox; default-src 'none'")
+
+
+def test_report(tmp_path, folder):
+    paper(folder, "2024.txt", APPLE, *REST)
+    paper(folder, "2026.txt", APPLE, *REST)
+    db = tmp_path / "index.db"
+    with closing(Store(db)) as store:
+        sync(store, folder, FakeClip, load_meaning=FakeMeaning)
+    client = TestClient(create_app(db, FakeClip, FakeMeaning), base_url="http://localhost")
+
+    data = client.get("/api/report").json()
+    assert (data["folder"], [f["name"] for f in data["folders"]]) == (None, ["files"])
+    data = client.get("/api/report", params={"q": "files"}).json()
+    kind = next(k for k in data["results"] if k["text"] == APPLE)
+    example = kind["examples"][0]
+    assert (example["year"], example["number"], example["name"]) == (2026, 1, "2026.txt")
+    assert client.get(f"/file/{example['id']}").status_code == 200

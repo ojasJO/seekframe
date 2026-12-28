@@ -2,7 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import images, meaning, ocr, papers
+from . import images, meaning, ocr, papers, report
 from .extract import Unreadable
 from .search import search
 from .store import MARK, Store
@@ -139,6 +139,32 @@ def run_asked(store, args):
         show_means(file)
 
 
+def run_report(store, args):
+    if not meaning.available():
+        sys.exit("this needs the meaning install, see the README")
+    options = report.folders(store)
+    folder = report.pick(options, args.folder or "")
+    if not folder:
+        if not options:
+            sys.exit("no folder with exam papers from more than one year, sync one first")
+        print("pick a folder of papers, by its name or the whole path:")
+        return print("\n".join(f"    {f}" for f in options))
+
+    kinds = report.repeats(store, meaning.Meaning(), folder)
+    missing = [kind for kind in kinds if not kind["file"]]
+    print(f"{len(kinds)} kinds of questions came up in more than one year")
+    print(f"for {len(missing)} of them nothing close was found in your other files")
+    for kind in (missing if args.missing else kinds)[: args.n]:
+        years = ", ".join(str(e["year"]) for e in kind["examples"])
+        print(f"\n{years} ({kind['questions']} different questions)")
+        for example in kind["examples"]:
+            print(f"    {example['year']}: {example['text'][:150]}")
+            at = where(example, {**example, "second": None})
+            print(f"          {Path(example['path']).name}, question {example['number']}, {at}")
+        file = kind["file"]
+        print(f"    see {file['path']}, {where(file, file)}" if file else "    nothing close in your other files")
+
+
 def run_server(args):
     try:
         import uvicorn
@@ -172,6 +198,11 @@ def main():
     p.add_argument("--photo", help="a picture of the question")
     p.add_argument("-n", type=int, default=10, help="number of questions to show")
 
+    p = sub.add_parser("report", help="what keeps coming back in a folder of exam papers")
+    p.add_argument("folder", nargs="?", help="its name, leave it out to see which ones there are")
+    p.add_argument("--missing", action="store_true", help="only if your other files don't have it")
+    p.add_argument("-n", type=int, default=20, help="number of kinds to show")
+
     p = sub.add_parser("serve", help="open the search page on this computer")
     p.add_argument("--port", type=int, default=8000)
 
@@ -186,6 +217,8 @@ def main():
             run_sync(store, args.folder)
         elif args.command == "asked":
             run_asked(store, args)
+        elif args.command == "report":
+            run_report(store, args)
         else:
             run_search(store, args)
     finally:

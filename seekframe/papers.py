@@ -194,9 +194,15 @@ def asked(store, model, query, limit=20):
     return groups
 
 
+def paper_files(store):
+    """Also the ones that couldn't be split, or they'd look like your notes."""
+    split = {row["path"] for row in store.questions()}
+    return split | {str(path) for path, _ in store.without_questions(PAPER)}
+
+
 def covered(store, model, query, limit=4):
     """Other files that are about it, like notes and books."""
-    exams = {row["path"] for row in store.questions()}
+    exams = paper_files(store)
     # the papers themselves are usually closest, so don't stop early
     files = search_meaning(store, model, query, limit=len(exams) + 50, per_file=3)
     files = [f for f in files if f["path"] not in exams][:limit]

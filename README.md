@@ -151,6 +151,25 @@ On the page, click "Use a photo", or paste or drop one. If there are several que
 you can pick which one you meant. Sideways and upside down is fine. Handwriting isn't tested.
 This needs the images install too, and the photo stays on your computer.
 
+### What keeps coming back
+
+```
+seekframe report                  # which folders have papers
+seekframe report science
+seekframe report science --missing
+```
+
+Puts questions of the same kind together and lists the ones that came up in more than one year,
+with an example from each and where it is. The ones from the most years come first. Sets of the
+same exam share questions, so they count once. On the page it's "What repeats".
+
+It also says where your other files are about it, or that nothing close was found. `--missing`
+only shows those. It can miss something you do have, so take it as a list of what to check.
+
+This only says what was asked before, not what will be asked. Keep each subject in its own folder.
+Questions like "answer any four of these", with a few unrelated ones in them, are left out. In
+English papers that's a lot of them.
+
 ## Typos
 
 If nothing matches, words that aren't in any of your files are swapped for the closest ones
@@ -211,6 +230,16 @@ between words. Three of those weren't split at all and three lost most questions
 both: 42 were the same kind of question. The wrong ones mostly had the same format, like
 "match the columns", about something else.
 
+For the report, I read 71 random kinds from the same papers, with their example from each year. 68
+were fair: all 20 from science, all 20 from social science, 17 of 20 from maths and all 11 from
+English and IT. It was only me reading them. Phrases that lots of questions share, like "choose the
+correct option", are taken out before comparing. Without that, social science had big groups that
+only had the same format.
+
+For what's in other files, I have maths books but nothing for science or social science. It found
+something for 134 of 144 kinds in maths, and wrongly for 3 of 208 in the other two. At least two
+of the 10 it missed in maths are in the books. A report takes 3 to 8 seconds on an RTX 5050.
+
 For photos I don't have enough real ones, so I made 120 from questions in those papers: tilted,
 blurred, badly lit, often with parts of the questions around it, and a quarter of them sideways
 or upside down. The right question came up first for 106 and in the top 3 for 112. Reading one
@@ -232,6 +261,7 @@ pictures, so expect less from real photos.
 - [x] questions, by meaning instead of exact words
 - [x] past exam papers, matched question by question
 - [x] a photo of a question instead of typing it
+- [x] what keeps coming back in past papers, and what your other files don't have
 - [x] images, searched by what's in them
 - [x] videos, with timestamps
 - [x] what's said in videos and recordings
@@ -253,6 +283,7 @@ seekframe/speech.py   writes down what's said in videos and recordings
 seekframe/search.py   merges text and picture results
 seekframe/meaning.py  finds text about the same thing
 seekframe/papers.py   splits exam papers into questions and matches them
+seekframe/report.py   finds the kinds of questions that keep coming back
 seekframe/typos.py    finds the closest words when there's no match
 seekframe/sync.py     works out what changed in a folder
 seekframe/server.py   the api behind the web page

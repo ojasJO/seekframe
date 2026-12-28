@@ -61,6 +61,10 @@
   .link { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
   .part h2 { color: var(--soft); font-size: 15px; }
   .part { padding-bottom: 10px; }
+  .none { color: var(--ink); font-weight: 600; }
+  .fixed input { accent-color: var(--accent); }
+  .choice { display: block; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; margin-top: 8px; width: 100%; text-align: left; cursor: pointer; }
+  .choice small { display: block; color: var(--soft); overflow-wrap: anywhere; }
   #photo { margin-top: 12px; font-size: 14px; color: var(--soft); }
   #photo button { display: block; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; margin-top: 6px; width: 100%; text-align: left; cursor: pointer; }
   #photo button[aria-pressed=true] { border-color: var(--accent); }
@@ -95,6 +99,7 @@
         <label><input type="radio" name="only" value="text">Words</label>
         <label><input type="radio" name="only" value="images">Pictures and videos</label>
         <label><input type="radio" name="only" value="papers">Past papers</label>
+        <label><input type="radio" name="only" value="report">What repeats</label>
       </fieldset>
       <button type="button" class="link" id="pick" title="You can also paste or drop one">Use a photo</button>
       <span id="status" role="status"></span>
@@ -239,6 +244,56 @@ function answers(groups, files) {
   return all;
 }
 
+// opens a paper or another file at the right place
+function open(at, text) {
+  if (at.second != null) {
+    const button = el("button", {type: "button", className: "link"}, `${text}, ${clock(at.second)}`);
+    button.onclick = () => show(at, at.second);
+    return button;
+  }
+  const page = at.page > 0 ? `#page=${at.page}` : "";
+  return el("a", {href: `/file/${at.id}${page}`, target: "_blank", title: at.name}, `${text}, ${place(at)}`);
+}
+
+// questions like each other, with one from every year
+function kind(k) {
+  const li = el("li", {}, el("h2", {}, k.examples.map(e => e.year).join(", ")),
+    el("div", {className: "folder"}, k.questions > 1 ? `${k.questions} different questions` : "the same question"));
+  for (const e of k.examples) {
+    const short = e.text.length > 260 ? e.text.slice(0, 250) + "..." : e.text;
+    li.append(el("div", {className: "hit"}, el("span", {}, e.year),
+      el("p", {}, short, " ", open(e, `Q${e.number}`))));
+  }
+  li.append(k.file
+    ? el("p", {className: "more"}, "In your files: ", open(k.file, k.file.name))
+    : el("p", {className: "more none"}, "Nothing close in your other files"));
+  const button = el("button", {type: "button", className: "similar"}, "Find similar questions");
+  button.onclick = () => { form.q.value = k.text; form.only.value = "papers"; scrollTo(0, 0); search(); };
+  li.append(button);
+  return li;
+}
+
+function repeats(kinds) {
+  const missing = kinds.filter(k => !k.file);
+  const only = el("input", {type: "checkbox"});
+  const top = el("li", {className: "fixed"},
+    el("b", {}, kinds.length), " kinds of questions came up in more than one year. ",
+    el("label", {}, only, ` Only the ${missing.length} with nothing close in your other files`));
+  const draw = () => list.replaceChildren(top, ...(only.checked ? missing : kinds).map(kind));
+  only.onchange = e => { e.stopPropagation(); draw(); };
+  draw();
+}
+
+function pickFolder(folders) {
+  if (!folders.length) return note("No exam papers to compare", "Sync a folder with papers from more than one year. This also needs the meaning install, see the README.");
+  note("Which papers?", ...folders.map(f => {
+    const same = folders.filter(o => o.name.toLowerCase() === f.name.toLowerCase()).length > 1;
+    const button = el("button", {type: "button", className: "choice"}, f.name, el("small", {}, f.path));
+    button.onclick = () => { form.q.value = same ? f.path : f.name; search(); };
+    return button;
+  }));
+}
+
 function part(title) {
   return el("li", {className: "part"}, el("h2", {}, title));
 }
@@ -250,22 +305,30 @@ function note(title, ...rest) {
 async function search() {
   current?.abort();
   const {q, only} = Object.fromEntries(new FormData(form));
-  history.replaceState(null, "", q ? `?${new URLSearchParams({q, only})}` : "/");
-  if (!q.trim()) {
+  const report = only === "report";
+  history.replaceState(null, "", q || report ? `?${new URLSearchParams({q, only})}` : "/");
+  if (!q.trim() && !report) {
     list.replaceChildren();
     status.textContent = "";
     return;
   }
   const mine = current = new AbortController();
   // the first search has to load the models
-  const slow = setTimeout(() => status.textContent = "Loading the models...", 600);
+  const slow = setTimeout(() => status.textContent = report ? "Comparing the questions..." : "Loading the models...", 600);
   try {
     const papers = only === "papers";
-    const url = papers ? `/api/asked?${new URLSearchParams({q})}` : `/api/search?${new URLSearchParams({q, only})}`;
+    const url = report ? `/api/report?${new URLSearchParams({q})}` : papers ? `/api/asked?${new URLSearchParams({q})}` : `/api/search?${new URLSearchParams({q, only})}`;
     const answer = await fetch(url, {signal: mine.signal});
     if (!answer.ok) throw new Error(answer.status);
-    const {results, covered = [], fixed, empty_index, no_papers, ms} = await answer.json();
+    const {results, covered = [], fixed, empty_index, no_papers, folder, folders, ms} = await answer.json();
     clearTimeout(slow);
+    if (report) {
+      status.textContent = folder ? `${(ms / 1000).toFixed(1)} s` : "";
+      if (!folder) pickFolder(folders);
+      else if (results.length) repeats(results);
+      else note("Nothing repeats", "No kind of question came up in more than one year here.");
+      return;
+    }
     const what = papers ? "question" : "file";
     status.textContent = results.length ? `${results.length} ${what}${results.length === 1 ? "" : "s"}, ${ms} ms` : "";
     if (results.length || covered.length) {
@@ -339,8 +402,8 @@ dialog.onclick = e => { if (e.target === dialog) hide(); };
 dialog.oncancel = hide;  // esc
 
 const start = new URLSearchParams(location.search);
-if (start.get("q")) {
-  form.q.value = start.get("q");
+if (start.get("q") || start.get("only") === "report") {
+  form.q.value = start.get("q") ?? "";
   form.only.value = start.get("only") ?? "all";
   search();
 }

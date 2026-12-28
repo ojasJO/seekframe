@@ -10,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 
-from . import images, meaning, ocr, papers, speech, video
+from . import images, meaning, ocr, papers, report, speech, video
 from .extract import TEXT, WEB, Unreadable
 from .search import search
 from .store import Store
@@ -115,12 +115,30 @@ def create_app(db, load_clip=None, load_meaning=None, load_reader=None, warm_up=
             no_papers = not (model and store.has_questions())
             for group in groups:
                 for paper in group["papers"]:
-                    path = paper.pop("path")
-                    paper.update(id=store.id_of(path), name=Path(path).name)
+                    link(store, paper)
         return {
             "results": groups,
             "covered": files,
             "no_papers": no_papers,
+            "ms": round(1000 * (perf_counter() - start)),
+        }
+
+    @app.get("/api/report")
+    def api_report(q: str = ""):
+        """What came up in more than one year. Give it the name or path of a folder of papers."""
+        start = perf_counter()
+        with closing(Store(db)) as store:
+            options = report.folders(store) if load_meaning else []
+            folder = report.pick(options, q)
+            kinds = report.repeats(store, get(load_meaning), folder) if folder else []
+            for kind in kinds:
+                for place in [*kind["examples"], kind["file"]]:
+                    if place:
+                        link(store, place)
+        return {
+            "folder": folder and str(folder),
+            "folders": [{"name": f.name, "path": str(f)} for f in options],
+            "results": kinds,
             "ms": round(1000 * (perf_counter() - start)),
         }
 
@@ -181,6 +199,11 @@ def create_app(db, load_clip=None, load_meaning=None, load_reader=None, warm_up=
         return Response(out.getvalue(), media_type="image/jpeg")
 
     return app
+
+
+def link(store, place):
+    path = place.pop("path")
+    place.update(id=store.id_of(path), name=Path(path).name, kind=kind_of(path))
 
 
 def describe(store, file):
